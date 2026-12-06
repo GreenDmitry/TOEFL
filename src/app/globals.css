@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+/* Class-based dark mode: <html class="dark"> is set by the inline theme script. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0ed;
+  --border: #e3e3df;
+  --fg: #1c1d1f;
+  --muted: #6b6d72;
+  --accent: #2f5d8a;
+  --accent-fg: #ffffff;
+  --accent-soft: #e6eef6;
+  --good: #2e7d4f;
+  --warn: #a6670c;
+  --bad: #b3372f;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #111214;
+  --surface: #1a1b1e;
+  --surface-2: #222327;
+  --border: #2e3035;
+  --fg: #e8e8e6;
+  --muted: #9a9ca2;
+  --accent: #7fb0e0;
+  --accent-fg: #0d1520;
+  --accent-soft: #1d2a38;
+  --good: #6cc28f;
+  --warn: #e0a84a;
+  --bad: #ec7d74;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  /* iOS: no rubber-band zoom on double tap, keep text size stable on rotate */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Inputs ≥16px so iOS Safari doesn't zoom on focus. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem);
+}
+
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.tabular { font-variant-numeric: tabular-nums; }
