@@ -1,0 +1,28 @@
+"use client";
+import { useEffect, useState } from "react";
+
+export interface Usage {
+  todayUsd: number;
+  monthUsd: number;
+  dailyBudgetUsd: number;
+  remainingTodayUsd: number;
+  timezone: string;
+  byRoute: Record<string, number>;
+  calls: number;
+}
+
+export function useUsage() {
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/usage")
+      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json()).error ?? r.statusText))))
+      .then((u) => alive && setUsage(u))
+      .catch((e) => alive && setError(String(e.message ?? e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { usage, error };
+}

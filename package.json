@@ -1,0 +1,50 @@
+{
+  "name": "toefl-prep",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/build-sw.mjs && next dev",
+    "build": "next build",
+    "prebuild": "node scripts/build-sw.mjs",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test --trace off",
+    "icons": "node scripts/make-icons.mjs",
+    "db:start": "supabase start",
+    "db:reset": "supabase db reset",
+    "db:test": "node scripts/test-rls.mjs",
+    "owner:create": "node --env-file=.env.local scripts/create-owner.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "dexie": "^4.4.7",
+    "next": "16.5.0",
+    "openai": "^7.71.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "serwist": "^9.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@serwist/build": "^9.6.0",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "sharp": "^0.35.6",
+    "supabase": "^3.5.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
