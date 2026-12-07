@@ -63,29 +63,55 @@ export function BankPanel() {
       wake = null;
     }
 
+    // Buckets (task × level) still below target, each with an attempts budget.
     const have = new Map<string, number>();
-    const queue: { taskType: TaskType; level: CefrLevel }[] = [];
+    const inFlight = new Map<string, number>();
+    const attemptsLeft = new Map<string, number>();
+    const buckets: { taskType: TaskType; level: CefrLevel; key: string }[] = [];
     for (const row of status.rows) {
       if (only && row.taskType !== only) continue;
       for (const l of CEFR_LEVELS) {
+        const key = `${row.taskType}/${l}`;
         const v = row.levels[l].validated;
-        have.set(`${row.taskType}/${l}`, v);
-        for (let i = 0; i < Math.max(0, status.target - v) * ATTEMPTS_PER_MISSING; i++) queue.push({ taskType: row.taskType, level: l });
+        have.set(key, v);
+        if (v < status.target) {
+          buckets.push({ taskType: row.taskType, level: l, key });
+          attemptsLeft.set(key, (status.target - v) * ATTEMPTS_PER_MISSING);
+        }
       }
     }
-    // interleave so all task types progress together
-    queue.sort((a, b) => (have.get(`${a.taskType}/${a.level}`) ?? 0) - (have.get(`${b.taskType}/${b.level}`) ?? 0));
+    /**
+     * Next job: the bucket furthest from its target (counting requests already
+     * running), so every task type progresses together and no bucket is
+     * overfilled by parallel requests.
+     */
+    const nextJob = () => {
+      const open = buckets.filter(
+        (b) => (attemptsLeft.get(b.key) ?? 0) > 0 && (have.get(b.key) ?? 0) + (inFlight.get(b.key) ?? 0) < status.target,
+      );
+      if (!open.length) return null;
+      open.sort(
+        (a, b) =>
+          (have.get(a.key) ?? 0) + (inFlight.get(a.key) ?? 0) - ((have.get(b.key) ?? 0) + (inFlight.get(b.key) ?? 0)),
+      );
+      const b = open[0];
+      attemptsLeft.set(b.key, (attemptsLeft.get(b.key) ?? 0) - 1);
+      inFlight.set(b.key, (inFlight.get(b.key) ?? 0) + 1);
+      return b;
+    };
 
     const worker = async () => {
       while (!stop.current) {
-        const job = queue.shift();
-        if (!job) return;
-        if ((have.get(`${job.taskType}/${job.level}`) ?? 0) >= status.target) continue;
+        const b = nextJob();
+        if (!b) return;
+        const job = { taskType: b.taskType, level: b.level };
+        const done = () => inFlight.set(b.key, Math.max(0, (inFlight.get(b.key) ?? 0) - 1));
         const res = await fetch("/api/admin/generate-batch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(job),
         }).catch(() => null);
+        done();
         if (!res) {
           setMessage("Network error — check your connection and press Fill again.");
           stop.current = true;
@@ -94,13 +120,13 @@ export function BankPanel() {
         const body = await res.json().catch(() => ({}));
         if (res.status === 429 && body.error === "budget_exceeded") {
           setMessage(
-            `Monthly bank budget reached ($${Number(body.spentUsd).toFixed(2)} of $${Number(body.budgetUsd).toFixed(2)}). Raise BANK_BUDGET_USD in Vercel to continue.`,
+            `Monthly bank budget reached ($${Number(body.spentUsd).toFixed(2)} of $${Number(body.budgetUsd).toFixed(2)}). Raise the bank limit in Settings → Limits & AI to continue.`,
           );
           stop.current = true;
           return;
         }
         if (res.status === 429) {
-          queue.unshift(job);
+          attemptsLeft.set(b.key, (attemptsLeft.get(b.key) ?? 0) + 1); // rate-limited: not a real attempt
           await new Promise((r) => setTimeout(r, 10_000));
           continue;
         }
