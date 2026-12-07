@@ -22,9 +22,14 @@ const ServerEnv = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OWNER_EMAIL: z.email().transform((e) => e.toLowerCase()),
+  /** Default daily cap for practice + scoring; adjustable in Settings up to MAX_DAILY_BUDGET_USD. */
   DAILY_BUDGET_USD: z.coerce.number().positive().default(3),
+  /** Hard ceiling for the in-app daily cap. */
+  MAX_DAILY_BUDGET_USD: z.coerce.number().positive().default(10),
   /** Monthly cap for item-bank generation + validation (separate from practice). */
   BANK_BUDGET_USD: z.coerce.number().positive().default(15),
+  /** Hard ceiling for the in-app monthly bank cap. */
+  MAX_BANK_BUDGET_USD: z.coerce.number().positive().default(50),
   /** IANA zone that defines "today" for the budget cap. An invalid zone falls back to UTC (logged). */
   BUDGET_TIMEZONE: z
     .string()
@@ -38,6 +43,10 @@ const ServerEnv = z.object({
   OPENAI_API_KEY: optional,
   OPENAI_MODEL_GENERATE: optional,
   OPENAI_MODEL_SCORE: optional,
+  /** Primary (cheaper) item validator; OPENAI_MODEL_SCORE is the "strong" one. */
+  OPENAI_MODEL_VALIDATE: z.string().default("gpt-6.2-sol"),
+  /** Optional stronger generator for C2 items (defaults to OPENAI_MODEL_GENERATE). */
+  OPENAI_MODEL_GENERATE_C2: optional,
   OPENAI_MODEL_TTS: optional,
   OPENAI_MODEL_STT: optional,
   OPENAI_MODEL_REALTIME: optional,
@@ -84,6 +93,8 @@ export function configStatus() {
     azure: Boolean(e.AZURE_SPEECH_KEY && e.AZURE_SPEECH_REGION),
     dailyBudgetUsd: e.DAILY_BUDGET_USD,
     bankBudgetUsd: e.BANK_BUDGET_USD,
+    maxDailyBudgetUsd: e.MAX_DAILY_BUDGET_USD,
+    maxBankBudgetUsd: e.MAX_BANK_BUDGET_USD,
     budgetTimezone: e.BUDGET_TIMEZONE,
   };
 }

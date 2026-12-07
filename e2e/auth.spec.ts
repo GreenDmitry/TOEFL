@@ -45,7 +45,7 @@ test("settings persist (profile row, RLS)", async ({ page }) => {
   await loginOk(page);
   await page.goto("/settings");
   await page.getByLabel("Exam date").fill("2027-02-15");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved")).toBeVisible();
   await page.goto("/");
   await expect(page.getByText(/days to go · 2027-02-15/)).toBeVisible();

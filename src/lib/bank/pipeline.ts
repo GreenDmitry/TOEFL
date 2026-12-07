@@ -9,6 +9,7 @@ import { callStructured, embed, type UsageContext } from "@/lib/ai/structured";
 import { loadExemplar, loadPrompt, versionTag } from "./prompts";
 import { taskDef } from "./tasks";
 import { normalise } from "./text";
+import { effectiveSettings } from "@/lib/settings";
 import { CEFR_ESTIMATES, LEVEL_BASE, type BuiltItem } from "./types";
 
 export const DUPLICATE_SIMILARITY = 0.9;
@@ -129,6 +130,16 @@ function validatorSchema(blind: z.ZodType) {
   });
 }
 
+function dedupeOrders(orders: number[][]): number[][] {
+  const seen = new Set<string>();
+  return orders.filter((o) => {
+    const k = o.join(",");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 const sha256 = (s: string) => createHash("sha256").update(normalise(s)).digest("hex");
 const vec = (v: number[]) => `[${v.join(",")}]`;
 
@@ -140,7 +151,8 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   const usage: UsageContext = { ownerId: o.ownerId, route: o.route ?? `bank.${o.taskType}`, scope: "bank" };
   if (!env.OPENAI_MODEL_GENERATE || !env.OPENAI_MODEL_SCORE)
     throw new Error("OPENAI_MODEL_GENERATE and OPENAI_MODEL_SCORE must be set");
-  const genModel = o.generateModel ?? env.OPENAI_MODEL_GENERATE;
+  const genModel =
+    o.generateModel ?? (o.level === "C2" && env.OPENAI_MODEL_GENERATE_C2 ? env.OPENAI_MODEL_GENERATE_C2 : env.OPENAI_MODEL_GENERATE);
 
   const ctx = await pickTopicAndRecent(o.ownerId, o.taskType);
   const topic = o.topic ?? ctx.topic;
@@ -243,9 +255,10 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   // ---- 4. blind validation with the strongest model (+ one repair round)
   const vsys = loadPrompt("_shared/validate.system.md");
   const vspec = loadPrompt(`${o.taskType}/validate.md`);
-  const validate = async (b: BuiltItem) => {
+  const settings = await effectiveSettings(o.ownerId);
+  const reviewOnce = async (b: BuiltItem, model: string) => {
     const review = await callStructured({
-      model: env.OPENAI_MODEL_SCORE!,
+      model,
       instructions: `${vsys.body}\n\n${vspec.body}\n\nTask format summary: ${TASK_SPECS[o.taskType].summary}`,
       input: `Intended CEFR level: ${o.level}\n\nItem as the test taker sees it:\n${JSON.stringify(def.blindView(b), null, 2)}`,
       schema: validatorSchema(def.blindSchema),
@@ -262,13 +275,32 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       .map(([k]) => k);
     if (failedChecks.length) issues.push(`failed checks: ${failedChecks.join(", ")}`);
     const est = v.cefr_estimate;
-    // Bank levels are B2–C2. A good item is kept at the level the reviewer measured;
-    // only items below B2 are not useful for a 5.5 (C1) target.
+    // Bank levels are B2–C2: items the reviewer rates below B2 are not useful for a 5.5 (C1) target.
     const levelOk = (CEFR_LEVELS as readonly string[]).includes(est);
     if (!levelOk) issues.push(`below bank range: reviewer estimate ${est} (target ${o.level})`);
     const quality = v.verdict === "accept" && cmp.match && failedChecks.length === 0;
-    const accepted = quality && levelOk;
-    return { review, v, cmp, issues, failedChecks, est, levelOk, quality, accepted };
+    return { review, v, cmp, issues, est, levelOk, accepted: quality && levelOk };
+  };
+  /** Runs the configured validator(s) in order; an item must pass ALL of them (stops at the first rejection). */
+  const validate = async (b: BuiltItem) => {
+    const runs: Awaited<ReturnType<typeof reviewOnce>>[] = [];
+    for (const model of settings.validatorModels) {
+      const run = await reviewOnce(b, model);
+      runs.push(run);
+      if (!run.accepted) break;
+    }
+    const last = runs[runs.length - 1];
+    const multi = runs.length > 1;
+    const alternatives = runs.flatMap((x) => ((x.cmp.answerKeyPatch?.alternatives as number[][] | undefined) ?? []));
+    return {
+      ...last,
+      accepted: runs.length === settings.validatorModels.length && runs.every((x) => x.accepted),
+      issues: runs.flatMap((x) => x.issues.map((i) => (multi ? `[${x.review.model}] ${i}` : i))),
+      cmp: { ...last.cmp, answerKeyPatch: alternatives.length ? { alternatives: dedupeOrders(alternatives) } : last.cmp.answerKeyPatch },
+      models: runs.map((x) => x.review.model),
+      est: runs[0].est,
+      levelOk: runs.every((x) => x.levelOk),
+    };
   };
 
   let r = await validate(built);
@@ -338,7 +370,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         repaired,
         first_review_issues: repaired ? firstIssues : undefined,
         nearest_similarity: nearest?.similarity ?? null,
-        models: { generate: gen.model, validate: review.model },
+        models: { generate: gen.model, validate: r.models },
         tiers: { generate: gen.serviceTier, validate: review.serviceTier },
         cost_usd: Math.round(cost * 1e6) / 1e6,
         ms: Date.now() - t0,

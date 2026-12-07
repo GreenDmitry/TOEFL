@@ -3,10 +3,12 @@ import { guarded } from "@/lib/api/guard";
 import { serverEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { startOfDayInTz, startOfMonthInTz } from "@/lib/time";
+import { effectiveSettings } from "@/lib/settings";
 
 /** Spend today / this month vs the caps (Settings screen, plan §5.14). */
 export const GET = guarded({ route: "usage" }, async (_req, { user }) => {
   const env = serverEnv();
+  const st = await effectiveSettings(user.id);
   const dayStart = startOfDayInTz(env.BUDGET_TIMEZONE);
   const monthStart = startOfMonthInTz(env.BUDGET_TIMEZONE);
 
@@ -35,11 +37,15 @@ export const GET = guarded({ route: "usage" }, async (_req, { user }) => {
   return NextResponse.json({
     todayUsd: round(today),
     monthUsd: round(month),
-    dailyBudgetUsd: env.DAILY_BUDGET_USD,
-    remainingTodayUsd: round(Math.max(0, env.DAILY_BUDGET_USD - today)),
+    dailyBudgetUsd: st.dailyCapUsd,
+    remainingTodayUsd: round(Math.max(0, st.dailyCapUsd - today)),
     bankMonthUsd: round(bankMonth),
-    bankBudgetUsd: env.BANK_BUDGET_USD,
-    remainingBankUsd: round(Math.max(0, env.BANK_BUDGET_USD - bankMonth)),
+    bankBudgetUsd: st.bankCapUsd,
+    remainingBankUsd: round(Math.max(0, st.bankCapUsd - bankMonth)),
+    maxDailyBudgetUsd: st.maxDailyCapUsd,
+    maxBankBudgetUsd: st.maxBankCapUsd,
+    validatorMode: st.validatorMode,
+    validatorModels: st.validatorModels,
     timezone: env.BUDGET_TIMEZONE,
     byRoute: Object.fromEntries(Object.entries(byRoute).map(([k, v]) => [k, round(v)])),
     calls: data?.length ?? 0,

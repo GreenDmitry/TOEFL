@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { startOfDayInTz, startOfMonthInTz } from "@/lib/time";
 import { computeCostUsd, type UsageInput } from "@config/pricing";
 import { denialFromRpc, type GuardDenial } from "@/lib/api/owner";
+import { effectiveSettings } from "@/lib/settings";
 
 /**
  * Budget scopes (plan §6):
@@ -21,16 +22,18 @@ export interface BudgetCheck {
   rateLimit: { limit: number; windowSec: number };
 }
 
-export function budgetFor(scope: BudgetScope) {
+/** Effective cap (in-app value clamped to the env ceiling) and the start of its period. */
+export async function budgetFor(scope: BudgetScope, ownerId: string) {
   const env = serverEnv();
+  const st = await effectiveSettings(ownerId);
   return scope === "bank"
-    ? { capUsd: env.BANK_BUDGET_USD, periodStart: startOfMonthInTz(env.BUDGET_TIMEZONE) }
-    : { capUsd: env.DAILY_BUDGET_USD, periodStart: startOfDayInTz(env.BUDGET_TIMEZONE) };
+    ? { capUsd: st.bankCapUsd, periodStart: startOfMonthInTz(env.BUDGET_TIMEZONE) }
+    : { capUsd: st.dailyCapUsd, periodStart: startOfDayInTz(env.BUDGET_TIMEZONE) };
 }
 
 /** Atomic rate-limit + budget check in Postgres. Returns a denial, or null when allowed. */
 export async function checkBudget(c: BudgetCheck): Promise<GuardDenial | { status: 503; error: "guard_unavailable" } | null> {
-  const b = c.scope ? budgetFor(c.scope) : null;
+  const b = c.scope ? await budgetFor(c.scope, c.ownerId) : null;
   const { data, error } = await supabaseAdmin().rpc("api_guard", {
     p_owner: c.ownerId,
     p_route: c.route,

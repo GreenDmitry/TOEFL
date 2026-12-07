@@ -9,6 +9,9 @@ export interface Profile {
   target_band: number;
   feedback_lang: "en" | "ru";
   onboarded: boolean;
+  daily_budget_usd: number | null;
+  bank_budget_usd: number | null;
+  validator_mode: "primary" | "strong" | "both";
 }
 
 export function useProfile() {
@@ -20,7 +23,16 @@ export function useProfile() {
     const sb = supabaseBrowser();
     const { data, error } = await sb.from("profiles").select("*").maybeSingle();
     if (error) setError(error.message);
-    setProfile(data ? { ...data, target_band: Number(data.target_band) } : null);
+    setProfile(
+      data
+        ? {
+            ...data,
+            target_band: Number(data.target_band),
+            daily_budget_usd: data.daily_budget_usd == null ? null : Number(data.daily_budget_usd),
+            bank_budget_usd: data.bank_budget_usd == null ? null : Number(data.bank_budget_usd),
+          }
+        : null,
+    );
     setLoading(false);
   }, []);
 
