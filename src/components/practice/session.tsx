@@ -1,0 +1,283 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useRef, useState } from "react";
+import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
+import { fetchNextItem, finishAttempt, saveResponse, startAttempt, type BankItem } from "@/lib/practice/client";
+import { draftItemIds } from "@/lib/local-db";
+import { buttonClass, Card } from "../ui";
+import { SplitLayout } from "../app-shell";
+import { CtwPlayer } from "./ctw-player";
+import { McqPlayer } from "./mcq-player";
+import { BasPlayer } from "./bas-player";
+import { WritingPlayer } from "./writing-player";
+import type { PlayerProps, PlayerResult } from "./types";
+
+const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = {
+  complete_the_words: CtwPlayer,
+  read_daily_life: McqPlayer,
+  read_academic_passage: McqPlayer,
+  build_a_sentence: BasPlayer,
+  write_email: WritingPlayer,
+  write_academic_discussion: WritingPlayer,
+};
+
+const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
+  complete_the_words: 2,
+  read_daily_life: 3,
+  read_academic_passage: 1,
+  build_a_sentence: 10,
+  write_email: 1,
+  write_academic_discussion: 1,
+};
+
+type Phase = "setup" | "loading" | "empty" | "generating" | "playing" | "summary" | "error";
+
+/**
+ * Quick practice by task type (plan §5.9): untimed drill with feedback after
+ * each item; stored as an attempt (mode "drill") so it appears in History.
+ */
+export function PracticeSession({ taskType }: { taskType: TaskType }) {
+  const spec = TASK_SPECS[taskType];
+  const Player = PLAYERS[taskType]!;
+  const [level, setLevel] = useState<CefrLevel>("C1");
+  const [count, setCount] = useState(DEFAULT_COUNT[taskType] ?? 3);
+  const [phase, setPhase] = useState<Phase>("setup");
+  const [message, setMessage] = useState<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [item, setItem] = useState<BankItem | null>(null);
+  const [index, setIndex] = useState(0);
+  const [results, setResults] = useState<{ correct: number; total: number; band?: number }[]>([]);
+  const [unseenLeft, setUnseenLeft] = useState<number | null>(null);
+  const usedIds = useRef<string[]>([]);
+  const itemStart = useRef(0);
+
+  const load = useCallback(
+    async (lvl: CefrLevel) => {
+      setPhase("loading");
+      try {
+        // Writing: resume a prompt with an unfinished draft on this device first.
+        const prefer = spec.section === "writing" && taskType !== "build_a_sentence" ? await draftItemIds() : [];
+        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer);
+        setUnseenLeft(r.unseenLeft);
+        if (!r.item) return setPhase("empty");
+        usedIds.current.push(r.item.id);
+        setItem(r.item);
+        itemStart.current = performance.now();
+        setPhase("playing");
+      } catch (e) {
+        setMessage(String((e as Error).message));
+        setPhase("error");
+      }
+    },
+    [taskType, spec.section],
+  );
+
+  const start = async () => {
+    setPhase("loading");
+    try {
+      setAttemptId(await startAttempt(spec.section, taskType, level));
+      setIndex(0);
+      setResults([]);
+      usedIds.current = [];
+      await load(level);
+    } catch (e) {
+      setMessage(String((e as Error).message));
+      setPhase("error");
+    }
+  };
+
+  const generate = async () => {
+    setPhase("generating");
+    setMessage(null);
+    const res = await fetch("/api/admin/generate-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ taskType, level }),
+    }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) {
+      setMessage(
+        body.error === "budget_exceeded"
+          ? "The monthly item-bank budget is used up (Settings → Limits & AI)."
+          : `Could not generate an item (${body.error ?? "network error"}).`,
+      );
+      return setPhase("empty");
+    }
+    if (body.status !== "validated") {
+      setMessage("The new item did not pass validation — trying again usually works.");
+      return setPhase("empty");
+    }
+    await load(level);
+  };
+
+  const onSubmit = async (r: PlayerResult) => {
+    if (!attemptId || !item) return;
+    const band = typeof r.scores?.band === "number" ? (r.scores.band as number) : undefined;
+    setResults((x) => [...x, { correct: r.score.correct, total: r.score.total, band }]);
+    try {
+      await saveResponse({
+        attemptId,
+        item,
+        userAnswer: r.userAnswer,
+        isCorrect: r.score.total ? r.score.correct === r.score.total : null,
+        timeMs: performance.now() - itemStart.current,
+        scores: r.scores ?? { correct: r.score.correct, total: r.score.total, marks: r.score.marks },
+        feedback: r.feedback,
+        errors: r.score.errors,
+      });
+    } catch (e) {
+      setMessage(`Saving failed: ${(e as Error).message}`);
+    }
+  };
+
+  const onNext = async () => {
+    if (index + 1 >= count) {
+      const correct = results.reduce((s, r) => s + r.correct, 0);
+      const total = results.reduce((s, r) => s + r.total, 0);
+      const bands = results.map((r) => r.band).filter((b): b is number => b !== undefined);
+      if (attemptId)
+        await finishAttempt(attemptId, {
+          task_type: taskType,
+          level,
+          items: results.length,
+          correct,
+          total,
+          ...(bands.length ? { band: bands.reduce((a, b) => a + b, 0) / bands.length } : {}),
+        });
+      setPhase("summary");
+      return;
+    }
+    setIndex((i) => i + 1);
+    await load(level);
+  };
+
+  if (phase === "setup")
+    return (
+      <Card className="max-w-xl">
+        <p className="mb-4 text-sm text-muted">{spec.summary}</p>
+        <div className="mb-4">
+          <p className="mb-1.5 text-sm">Level</p>
+          <div role="radiogroup" className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+            {CEFR_LEVELS.map((l) => (
+              <button
+                key={l}
+                role="radio"
+                aria-checked={level === l}
+                onClick={() => setLevel(l)}
+                className={`rounded-md px-4 py-1.5 text-sm ${level === l ? "bg-surface font-medium shadow-sm" : "text-muted"}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="mb-5 block text-sm">
+          Items in this session
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={count}
+            onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+            className="ml-3 w-20 rounded-lg border border-border bg-surface px-2 py-1"
+          />
+        </label>
+        <button className={buttonClass.primary} onClick={start}>
+          Start
+        </button>
+      </Card>
+    );
+
+  if (phase === "summary") {
+    const correct = results.reduce((s, r) => s + r.correct, 0);
+    const total = results.reduce((s, r) => s + r.total, 0);
+    const bands = results.map((r) => r.band).filter((b): b is number => b !== undefined);
+    return (
+      <Card className="max-w-xl">
+        <p className="mb-1 text-sm text-muted">Session complete · {level}</p>
+        {total > 0 && (
+          <p className="tabular mb-2 text-3xl font-semibold">
+            {correct} / {total} <span className="text-base font-normal text-muted">({Math.round((correct / total) * 100)}%)</span>
+          </p>
+        )}
+        {bands.length > 0 && (
+          <p className="tabular mb-2 text-3xl font-semibold">Band {(bands.reduce((a, b) => a + b, 0) / bands.length).toFixed(1)}</p>
+        )}
+        <p className="mb-5 text-sm text-muted">Saved to History. Mistakes were added to your weak-spots log.</p>
+        <div className="flex flex-wrap gap-3">
+          <button className={buttonClass.primary} onClick={() => setPhase("setup")}>
+            Practise again
+          </button>
+          <Link href="/history" className={buttonClass.secondary}>
+            History
+          </Link>
+          <Link href="/practice" className={buttonClass.ghost}>
+            All task types
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  const side = (
+    <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-sm">
+      <div className="flex justify-between">
+        <span className="text-muted">Item</span>
+        <span className="tabular">
+          {Math.min(index + 1, count)} / {count}
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full bg-accent" style={{ width: `${(index / count) * 100}%` }} />
+      </div>
+      <div className="flex justify-between">
+        <span className="text-muted">Level</span>
+        <span>{level}</span>
+      </div>
+      {results.some((r) => r.total) && (
+        <div className="flex justify-between">
+          <span className="text-muted">Score</span>
+          <span className="tabular">
+            {results.reduce((s, r) => s + r.correct, 0)} / {results.reduce((s, r) => s + r.total, 0)}
+          </span>
+        </div>
+      )}
+      {unseenLeft !== null && (
+        <div className="flex justify-between">
+          <span className="text-muted">New items left</span>
+          <span className="tabular">{unseenLeft}</span>
+        </div>
+      )}
+      <p className="hidden border-t border-border pt-3 text-xs text-muted lg:block">
+        Shortcuts: <kbd>1–4</kbd> choose · <kbd>Enter</kbd> check / next
+      </p>
+    </div>
+  );
+
+  return (
+    <SplitLayout side={side}>
+      {message && <p className="mb-4 text-sm text-warn">{message}</p>}
+      {phase === "loading" && <div className="h-40 animate-pulse rounded-xl bg-surface-2" />}
+      {phase === "error" && <p className="text-sm text-bad">Something went wrong: {message}</p>}
+      {(phase === "empty" || phase === "generating") && (
+        <Card>
+          <p className="mb-1 font-medium">No more {level} items of this type in your bank.</p>
+          <p className="mb-4 text-sm text-muted">
+            Generate a new one now (about 10–100 seconds, charged to the item-bank budget), or pick another level.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <button className={buttonClass.primary} onClick={generate} disabled={phase === "generating"}>
+              {phase === "generating" ? "Generating and validating…" : "Generate a new item"}
+            </button>
+            <button className={buttonClass.secondary} onClick={() => setPhase("setup")} disabled={phase === "generating"}>
+              Change level
+            </button>
+          </div>
+        </Card>
+      )}
+      {phase === "playing" && item && (
+        <Player key={item.id} item={item} onSubmit={onSubmit} onNext={onNext} isLast={index + 1 >= count} />
+      )}
+    </SplitLayout>
+  );
+}

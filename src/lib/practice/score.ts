@@ -1,0 +1,69 @@
+/**
+ * Deterministic scoring for objective items (plan §4.2) and the error
+ * categories that feed the error log / weak spots (plan §4.4).
+ * Pure functions: shared by the practice UI and tests.
+ */
+import { checkCtwAnswer, type CtwKey } from "@/lib/bank/tasks/complete-the-words";
+import { checkBasOrder, type BasKey } from "@/lib/bank/tasks/build-a-sentence";
+import type { McqContent, McqKey } from "@/lib/bank/tasks/mcq";
+
+export interface ObjectiveScore {
+  correct: number;
+  total: number;
+  /** per question / blank: true = right */
+  marks: boolean[];
+  /** error categories for every wrong mark */
+  errors: { category: string; detail: Record<string, unknown> }[];
+}
+
+export function scoreCtw(
+  key: CtwKey,
+  inputs: string[],
+  categories: { id: number; category: string }[],
+): ObjectiveScore {
+  const marks = key.blanks.map((b, i) => checkCtwAnswer(b.answer, inputs[i] ?? ""));
+  const errors = key.blanks.flatMap((b, i) =>
+    marks[i]
+      ? []
+      : [
+          {
+            category: `ctw_${categories.find((c) => c.id === b.id)?.category ?? "vocabulary"}`,
+            detail: { blank: i + 1, expected: b.word, given: inputs[i] ?? "" },
+          },
+        ],
+  );
+  return { correct: marks.filter(Boolean).length, total: marks.length, marks, errors };
+}
+
+export function scoreMcq(content: McqContent, key: McqKey, answers: (number | null)[]): ObjectiveScore {
+  const marks = key.answers.map((k, i) => answers[i] === k);
+  const errors = content.questions.flatMap((q, i) =>
+    marks[i] ? [] : [{ category: q.type, detail: { question: i + 1, stem: q.stem, expected: key.answers[i], given: answers[i] } }],
+  );
+  return { correct: marks.filter(Boolean).length, total: marks.length, marks, errors };
+}
+
+export function scoreBas(key: BasKey, order: number[], focus: string): ObjectiveScore {
+  const ok = checkBasOrder(key, order);
+  return {
+    correct: ok ? 1 : 0,
+    total: 1,
+    marks: [ok],
+    errors: ok ? [] : [{ category: "word_order", detail: { focus, expected: key.sentence, given_order: order } }],
+  };
+}
+
+/** Human labels for error categories (weak-spots view). */
+export const CATEGORY_LABELS: Record<string, string> = {
+  ctw_function_word: "Function words & connectors",
+  ctw_collocation: "Collocations",
+  ctw_morphology: "Word formation",
+  ctw_vocabulary: "Vocabulary (Complete the Words)",
+  main_idea: "Main idea",
+  detail: "Detail questions",
+  inference: "Inference",
+  vocabulary_in_context: "Vocabulary in context",
+  author_purpose: "Author's purpose",
+  purpose: "Purpose of a text",
+  word_order: "Word order (Build a Sentence)",
+};
