@@ -11,6 +11,7 @@ import { taskDef } from "./tasks";
 import { normalise } from "./text";
 import { effectiveSettings } from "@/lib/settings";
 import { pickGenerator } from "./models";
+import { focusSpec } from "@config/focus";
 import { CEFR_ESTIMATES, LEVEL_BASE, type BuiltItem } from "./types";
 
 export const DUPLICATE_SIMILARITY = 0.9;
@@ -71,6 +72,8 @@ export interface GenerateOptions {
   route?: string;
   /** Override the generator model (e.g. a stronger model for C2). */
   generateModel?: string;
+  /** Weak-spot category to target (config/focus.ts). */
+  focus?: string;
 }
 
 const DAILY_GENRES = ["email", "notice", "schedule", "menu", "social_post", "form"] as const;
@@ -190,6 +193,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
     `Target CEFR level: ${o.level}`,
     `Topic: ${topic}`,
     ctx.genre ? `Genre: ${ctx.genre}` : "",
+    o.focus && focusSpec(o.focus) ? focusSpec(o.focus)!.instruction : "",
     ctx.recent.length ? `Existing items to avoid repeating (different angle, names and wording):\n- ${ctx.recent.join("\n- ")}` : "",
     "Write ONE new item now.",
   ]
@@ -374,6 +378,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         blind_match: cmp.match,
         issues,
         repaired,
+        focus: o.focus ?? null,
         first_review_issues: repaired ? firstIssues : undefined,
         nearest_similarity: nearest?.similarity ?? null,
         models: { generate: gen.model, validate: r.models },

@@ -98,7 +98,7 @@ export default function DashboardPage() {
               <li key={w.category} className="flex items-center gap-3 py-2 text-sm">
                 <span className="flex-1">{categoryLabel(w.category)}</span>
                 <span className="tabular text-muted">{w.total}×</span>
-                <Link href={`/practice/${drillFor(w)}`} className="text-accent hover:underline">
+                <Link href={drillFor(w)} className="text-accent hover:underline">
                   Practise
                 </Link>
               </li>

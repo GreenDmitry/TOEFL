@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { CEFR_LEVELS } from "@config/exam";
+import { BANK_TARGET_PER_LEVEL, CEFR_LEVELS } from "@config/exam";
+import { FOCUS_SPECS } from "@config/focus";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { guarded } from "@/lib/api/guard";
 import { serverEnv } from "@/lib/env";
 import { PHASE2_TASK_TYPES } from "@/lib/bank/tasks";
@@ -12,6 +14,10 @@ export const maxDuration = 300;
 const Body = z.object({
   taskType: z.enum(PHASE2_TASK_TYPES as [string, ...string[]]),
   level: z.enum(CEFR_LEVELS),
+  /** weak-spot category for a targeted item (always generated) */
+  focus: z.enum(Object.keys(FOCUS_SPECS) as [string, ...string[]]).optional(),
+  /** practice "generate a new item": allowed beyond the bank target */
+  force: z.boolean().optional(),
 });
 
 /**
@@ -31,11 +37,26 @@ export const POST = guarded(
       return NextResponse.json({ error: "openai_not_configured" }, { status: 503 });
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    const { taskType, level, focus, force } = parsed.data;
+    // Server-side target: bank fills stop at BANK_TARGET_PER_LEVEL regardless of
+    // how many tabs/devices run the Fill loop. Focused and on-demand items are exempt.
+    if (!focus && !force) {
+      const { count } = await supabaseAdmin()
+        .from("items")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_id", user.id)
+        .eq("task_type", taskType)
+        .eq("cefr_level", level)
+        .eq("status", "validated");
+      if ((count ?? 0) >= BANK_TARGET_PER_LEVEL)
+        return NextResponse.json({ status: "skipped", reason: "target_reached", taskType, level, have: count });
+    }
     const r = await generateItem({
       ownerId: user.id,
-      taskType: parsed.data.taskType as (typeof PHASE2_TASK_TYPES)[number],
-      level: parsed.data.level,
-      route: "admin.generate-batch",
+      taskType: taskType as (typeof PHASE2_TASK_TYPES)[number],
+      level,
+      focus,
+      route: focus ? "admin.generate-focused" : "admin.generate-batch",
     });
     return NextResponse.json(r);
   },

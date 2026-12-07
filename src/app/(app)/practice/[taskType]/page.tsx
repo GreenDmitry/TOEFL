@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TASK_SPECS, type TaskType } from "@config/exam";
@@ -32,7 +33,10 @@ export default async function Page({ params }: PageProps<"/practice/[taskType]">
           </>
         }
       />
-      <PracticeSession taskType={taskType as TaskType} />
+      {/* the session reads ?focus= from the URL */}
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-surface-2" />}>
+        <PracticeSession taskType={taskType as TaskType} />
+      </Suspense>
     </>
   );
 }
