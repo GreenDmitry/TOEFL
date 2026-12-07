@@ -1,0 +1,86 @@
+{
+  "title": "Urban Heat Islands",
+  "text": "Cities are often several degrees warmer than the countryside around them, a pattern known as the urban heat island effect. The difference is largest at night. During the day, asphalt, concrete, and brick absorb solar energy far more efficiently than soil or vegetation, and after sunset these materials slowly release the stored heat into the surrounding air.\n\nUrban design intensifies the problem. Tall buildings trap warm air in narrow streets and block breezes that would otherwise carry heat away, while air conditioners and vehicles add waste heat of their own. Because cities also contain relatively few trees, they lose the cooling that plants provide when water evaporates from their leaves.\n\nThe consequences are not merely a matter of comfort. Higher night-time temperatures prevent the human body from recovering after hot days, which is one reason heat waves are particularly dangerous for elderly city residents. For this reason, some municipalities now require reflective roofing on new buildings and are planting trees along major roads, measures that can lower local temperatures noticeably.",
+  "questions": [
+    {
+      "type": "main_idea",
+      "stem": "What is the passage mainly about?",
+      "quoted_word": "",
+      "options": [
+        "Why cities are warmer than surrounding areas and why this matters",
+        "How air conditioners have changed modern urban life",
+        "The reasons rural areas cool down more slowly at night",
+        "A comparison of building materials used in different countries"
+      ],
+      "correct_index": 0,
+      "explanation": "The passage explains the causes of the urban heat island effect and then its health consequences and responses.",
+      "distractor_notes": [
+        "Air conditioners are only one minor cause mentioned in paragraph 2.",
+        "The passage says cities, not rural areas, stay warm at night.",
+        "Materials are discussed only as causes of heat storage, not compared by country."
+      ]
+    },
+    {
+      "type": "detail",
+      "stem": "According to the passage, when is the temperature difference between cities and the countryside greatest?",
+      "quoted_word": "",
+      "options": ["In the early morning", "At night", "At midday", "During rainy periods"],
+      "correct_index": 1,
+      "explanation": "'The difference is largest at night.'",
+      "distractor_notes": [
+        "Morning is not mentioned as the peak.",
+        "Midday is when materials absorb heat, not when the difference peaks.",
+        "Rain is not discussed in the passage."
+      ]
+    },
+    {
+      "type": "vocabulary_in_context",
+      "stem": "The word \"intensifies\" in paragraph 2 is closest in meaning to",
+      "quoted_word": "intensifies",
+      "options": ["explains", "reduces", "worsens", "reveals"],
+      "correct_index": 2,
+      "explanation": "Urban design makes the heat problem stronger: trapped air, blocked breezes, extra waste heat.",
+      "distractor_notes": [
+        "The sentence describes an effect on the problem, not an explanation of it.",
+        "'Reduces' is the opposite of the meaning in context.",
+        "Nothing hidden is being made visible."
+      ]
+    },
+    {
+      "type": "inference",
+      "stem": "What can be inferred about planting trees along roads?",
+      "quoted_word": "",
+      "options": [
+        "It is mainly done to reduce traffic noise.",
+        "It is cheaper than installing reflective roofing.",
+        "It helps cool the air through evaporation from leaves.",
+        "It is required by law in most cities."
+      ],
+      "correct_index": 2,
+      "explanation": "Paragraph 2 says plants cool the air when water evaporates from their leaves, so planting trees restores that cooling.",
+      "distractor_notes": [
+        "Noise is never mentioned.",
+        "Costs of the two measures are not compared.",
+        "Only 'some municipalities' take these measures; no law is described for most cities."
+      ]
+    },
+    {
+      "type": "author_purpose",
+      "stem": "Why does the author mention elderly city residents?",
+      "quoted_word": "",
+      "options": [
+        "To show that heat islands affect health, not only comfort",
+        "To argue that older people should move to the countryside",
+        "To explain why cities have few trees",
+        "To give an example of a group that uses air conditioning more"
+      ],
+      "correct_index": 0,
+      "explanation": "The paragraph begins 'The consequences are not merely a matter of comfort' and uses the elderly as an example of health risk.",
+      "distractor_notes": [
+        "No recommendation to move is made.",
+        "The lack of trees is explained in paragraph 2, unrelated to the elderly.",
+        "Air conditioning use by age is not discussed."
+      ]
+    }
+  ]
+}

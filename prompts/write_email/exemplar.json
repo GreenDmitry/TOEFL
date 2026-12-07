@@ -1,0 +1,19 @@
+{
+  "title": "Missing a group presentation",
+  "scenario": "You are taking a marketing course, and your group is presenting its final project next Thursday. Yesterday you learned that a family event abroad means you will be away that day. Your group has already divided the presentation, and you were responsible for the market research section.",
+  "recipient_name": "Professor Lindqvist",
+  "recipient_role": "your marketing professor",
+  "register": "formal",
+  "task_points": [
+    "Explain why you cannot attend the presentation",
+    "Suggest how you can still contribute to your group's grade",
+    "Ask whether an alternative assessment is possible"
+  ],
+  "expectations": [
+    "Opens and closes appropriately for a professor (e.g. 'Dear Professor Lindqvist', 'Kind regards')",
+    "Gives a brief, specific reason without unnecessary detail",
+    "Proposes a concrete contribution, such as recording the research section or preparing slides",
+    "Makes a polite, clear request using indirect forms ('I was wondering whether…')",
+    "Organises the three points logically with smooth transitions"
+  ]
+}

@@ -1,0 +1,47 @@
+import type { z } from "zod";
+import type { CefrLevel, Section, TaskType } from "@config/exam";
+
+export const CEFR_ESTIMATES = ["B1", "B2", "C1", "C2"] as const;
+export type CefrEstimate = (typeof CEFR_ESTIMATES)[number];
+
+/** Internal difficulty scale (Elo-like): level baseline + validator adjustment. */
+export const LEVEL_BASE: Record<CefrLevel, number> = { B2: -200, C1: 0, C2: 200 };
+
+export interface BuiltItem {
+  content: unknown;
+  answer_key: unknown;
+  explanation: unknown;
+  /** Text used for embeddings / duplicate detection. */
+  dedupText: string;
+}
+
+export interface BlindComparison {
+  /** True when the validator's blind answers agree with the key. */
+  match: boolean;
+  issues: string[];
+  /** Task-specific extras to merge into the answer key (e.g. accepted alternative orders). */
+  answerKeyPatch?: Record<string, unknown>;
+}
+
+/**
+ * Everything the pipeline needs to know about one task type.
+ * G = generator output, B = validator's blind-solve output.
+ */
+export interface TaskDefinition<G = unknown, B = unknown> {
+  taskType: TaskType;
+  section: Section;
+  /** Shape the generator must return (Structured Outputs). */
+  genSchema: z.ZodType<G>;
+  /** Shape of the validator's blind answers. */
+  blindSchema: z.ZodType<B>;
+  /** Whether the validator must blind-solve (objective tasks) or only review (writing prompts). */
+  objective: boolean;
+  /** Deterministic format checks against the 2026 spec; returns human-readable issues. */
+  formatCheck(g: G): string[];
+  /** Converts generator output into stored content / answer key / explanation. */
+  build(g: G, seed: number): BuiltItem;
+  /** What the validator sees: the task exactly as the test taker would, without the key. */
+  blindView(built: BuiltItem): unknown;
+  /** Compares blind answers with the key. */
+  compareBlind(built: BuiltItem, blind: B): BlindComparison;
+}
