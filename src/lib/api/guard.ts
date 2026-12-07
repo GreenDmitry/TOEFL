@@ -1,5 +1,5 @@
 import "server-only";
-import { NextResponse, type NextRequest } from "next/server";
+import { connection, NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -38,7 +38,15 @@ export const deny = (d: GuardDenial) => NextResponse.json(d, { status: d.status 
  */
 export function guarded(opts: GuardOptions, handler: Handler) {
   return async (req: NextRequest, route: RouteParams): Promise<Response> => {
-    const env = serverEnv();
+    // Always request-time: never prerender a guarded route at build (Cache Components).
+    await connection();
+    let env: ReturnType<typeof serverEnv>;
+    try {
+      env = serverEnv();
+    } catch (e) {
+      console.error(e);
+      return NextResponse.json({ error: "server_misconfigured" }, { status: 500 }); // details only in server logs
+    }
 
     // 1. Session (verified against the Auth server, not just the cookie).
     const supabase = await supabaseServer();
