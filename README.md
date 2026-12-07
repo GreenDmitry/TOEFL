@@ -58,3 +58,6 @@ npm run build && npm run e2e   # Playwright: desktop + iPhone viewport (Chromium
 - RLS on every table: `owner_id = auth.uid()`. `usage_log` is read-only for the owner; only the server writes it.
 - `api_guard()` (Postgres, advisory-locked) does rate limiting + daily budget atomically; fails closed.
 - Azure: `/api/azure/token` issues 10-minute tokens; the key never reaches the browser.
+
+## Requirements log
+Changes agreed with the owner after the original spec are tracked in [`docs/requirements-log.md`](docs/requirements-log.md).

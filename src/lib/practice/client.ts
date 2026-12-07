@@ -27,7 +27,9 @@ export async function fetchNextItem(
   prefer: string[] = [],
   /** weak-spot category: only items that train it, most relevant first */
   focus?: string | null,
-): Promise<{ item: BankItem | null; unseenLeft: number; total: number }> {
+  /** the user agreed to practise already-used items (random) when no untouched ones are left */
+  allowSeen = false,
+): Promise<NextItemResult> {
   const sb = supabaseBrowser();
   const spec = focusSpec(focus);
   const { data: rows, error } = await sb
@@ -49,7 +51,7 @@ export async function fetchNextItem(
     });
   }
   const all = list.map((r) => r.id).filter((id) => !exclude.includes(id));
-  if (!all.length) return { item: null, unseenLeft: 0, total: 0 };
+  if (!all.length) return { item: null, unseenLeft: 0, total: 0, usedAvailable: 0 };
 
   const { data: seenRows } = await sb
     .from("responses")
@@ -65,8 +67,22 @@ export async function fetchNextItem(
   // Focused drills: new items first, then items answered wrongly last time (mistake review);
   // never items already solved correctly.
   const missed = all.filter((id) => seen.has(id) && lastCorrect.get(id) === false);
-  const pool = spec ? (unseen.length ? unseen : missed) : unseen.length ? unseen : all;
-  if (!resume && !pool.length) return { item: null, unseenLeft: 0, total: all.length };
+  // Without focus: untouched items only — when none are left the UI asks whether to
+  // generate a new one or reuse a used one (allowSeen).
+  const pool = spec
+    ? unseen.length
+      ? unseen
+      : missed.length
+        ? missed
+        : allowSeen
+          ? all
+          : []
+    : unseen.length
+      ? unseen
+      : allowSeen
+        ? all
+        : [];
+  if (!resume && !pool.length) return { item: null, unseenLeft: 0, total: all.length, usedAvailable: all.length };
   // Focus: random among the most relevant third; otherwise uniform random.
   const ranked = spec ? [...pool].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0)) : pool;
   const top = spec ? ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3))) : ranked;
@@ -78,7 +94,70 @@ export async function fetchNextItem(
     .eq("id", pick)
     .single();
   if (e2) throw e2;
-  return { item: item as BankItem, unseenLeft: Math.max(0, unseen.length - (unseen.includes(pick) ? 1 : 0)), total: all.length };
+  return {
+    item: item as BankItem,
+    unseenLeft: Math.max(0, unseen.length - (unseen.includes(pick) ? 1 : 0)),
+    total: all.length,
+    usedAvailable: all.length - unseen.length,
+  };
+}
+
+export interface NextItemResult {
+  item: BankItem | null;
+  /** untouched items still available after this one */
+  unseenLeft: number;
+  total: number;
+  /** already-used items that could be practised again */
+  usedAvailable: number;
+}
+
+/** One specific validated item (e.g. just generated on demand). */
+export async function fetchItemById(id: string): Promise<BankItem | null> {
+  const { data } = await supabaseBrowser()
+    .from("items")
+    .select("id, task_type, section, cefr_level, difficulty, content, answer_key, explanation")
+    .eq("id", id)
+    .eq("status", "validated")
+    .maybeSingle();
+  return (data as BankItem | null) ?? null;
+}
+
+export interface GenerateRequest {
+  taskType: TaskType;
+  level: CefrLevel;
+  topic?: string;
+  focus?: string | null;
+}
+export type GenerateOutcome =
+  | { ok: true; itemId: string; costUsd: number }
+  | { ok: false; reason: "rejected" | "budget" | "not_configured" | "error"; message: string; costUsd?: number };
+
+/** Generates ONE validated item on demand (bank budget; exempt from the bank target). */
+export async function generateOnDemand(r: GenerateRequest): Promise<GenerateOutcome> {
+  const res = await fetch("/api/admin/generate-batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      taskType: r.taskType,
+      level: r.level,
+      ...(r.topic?.trim() ? { topic: r.topic.trim() } : {}),
+      ...(r.focus ? { focus: r.focus } : { force: true }),
+    }),
+  }).catch(() => null);
+  const body = res ? await res.json().catch(() => ({})) : {};
+  if (!res) return { ok: false, reason: "error", message: "Network error — check your connection." };
+  if (res.status === 429 && body.error === "budget_exceeded")
+    return { ok: false, reason: "budget", message: "This month's item-bank budget is used up — raise it in Settings → Limits & AI." };
+  if (res.status === 503) return { ok: false, reason: "not_configured", message: "OpenAI is not configured on the server." };
+  if (!res.ok) return { ok: false, reason: "error", message: `Generation failed (${body.error ?? res.status}).` };
+  if (body.status !== "validated" || !body.itemId)
+    return {
+      ok: false,
+      reason: "rejected",
+      message: "The new exercise didn't pass the quality check, so it won't be shown. Trying again usually works.",
+      costUsd: body.costUsd,
+    };
+  return { ok: true, itemId: body.itemId, costUsd: body.costUsd };
 }
 
 export async function startAttempt(section: Section, taskType: TaskType, level: CefrLevel): Promise<string> {

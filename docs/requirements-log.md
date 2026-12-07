@@ -1,0 +1,44 @@
+# Requirements log (changes and additions to the hand-off spec)
+
+Decisions made with the owner during the build. Newest first.
+
+## 2026-12-07 — On-demand generation, used items, exam assembly
+
+1. **Generate on demand (all sections).** Every practice section has a "Generate new exercise"
+   action: task type or *Auto* (the section's task type with most recent mistakes), level
+   (B2/C1/C2) and an optional topic. The item goes through the full pipeline (format checks →
+   duplicate check → blind validation → one repair) before it is shown, is saved to the bank,
+   and opens immediately. Listening (Phase 3) and Speaking (Phase 4) switch on with their phases.
+   *Status: done for Reading and Writing.*
+2. **No untouched items left (practice).** When every item of a type/level has been used, the app
+   asks: "Should I generate a new one?" or "Use a previous one (random)". It never silently repeats
+   items. Focused (weak-spot) drills also offer items answered wrongly last time.
+   *Status: done.*
+3. **Exam assembly with too few untouched items (Phase 5 — Exam Generator / full mock).**
+   When building a test form, the app counts untouched validated items per required slot
+   (task type × level × module). If some are missing, it shows how many and offers:
+   - **Generate the missing items** (with the estimated cost and time) and use untouched items for
+     the rest; or
+   - **Mix in used items at random** for the missing slots (marked as "seen before" in the report); or
+   - a combination: generate up to N, fill the remainder with used items.
+   The choice is stored on the `exams` record so a retake uses the same items.
+   *Status: to be built in Phase 5.*
+4. **Bank fill per level.** Settings → Item bank lets the owner choose which levels to fill
+   and the target per level (1–100). The server enforces the target, so several tabs or devices
+   cannot overfill a bucket. *Status: done.*
+
+## 2026-12-07 — Targeted weak-spot drills
+
+Weak spots link to a focused drill: items chosen by relevance to the error category
+(config/focus.ts), new ones first, then previously wrong ones; when none are left, an item is
+generated around the weak spot. *Status: done.*
+
+## 2026-12-07 — Models, budgets and validation
+
+- Generators: gpt-6.1-terra (default), gpt-6.2-sol (multiple-choice reading), gpt-6.2-astra (C2).
+- Validator: gpt-6.2-sol by default; Settings can switch to the strongest model or both.
+- Writing scoring: gpt-6.2-astra, two runs (third + median on disagreement).
+- Budgets: daily (practice/scoring) and monthly (bank) caps editable in Settings, clamped by
+  MAX_* env ceilings.
+- Item levels are the generation target level; the validator's CEFR estimate only adjusts the
+  internal difficulty (it proved systematically low). Phase 5 recalibrates from real responses.

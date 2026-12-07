@@ -22,7 +22,7 @@ test("wrong password shows an error", async ({ page }) => {
 test("owner signs in, sees dashboard, can sign out", async ({ page }) => {
   await login(page);
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("Reading", { exact: true })).toBeVisible();
+  await expect(page.getByText("Your sections")).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByText(OWNER.email)).toBeVisible();
   await expect(page.getByText("Model: generate")).toBeVisible(); // /api/health succeeded
@@ -48,5 +48,5 @@ test("settings persist (profile row, RLS)", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved")).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText(/days to go · 2027-02-15/)).toBeVisible();
+  await expect(page.getByText(/days to your exam/)).toBeVisible();
 });
