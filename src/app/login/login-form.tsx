@@ -17,7 +17,11 @@ export function LoginForm() {
 
   // A signed-in non-owner lands here: drop their session.
   useEffect(() => {
-    if (notOwner) supabaseBrowser().auth.signOut();
+    if (!notOwner) return;
+    supabaseBrowser().auth.signOut();
+    // The form stays mounted across the soft redirect back here, so release the button.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset after redirect
+    setBusy(false);
   }, [notOwner]);
 
   const safeNext = (() => {

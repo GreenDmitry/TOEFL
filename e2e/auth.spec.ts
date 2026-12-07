@@ -36,6 +36,7 @@ test("non-owner account is refused even with valid credentials", async ({ page }
   await login(page, STRANGER.email, STRANGER.password);
   await expect(page).toHaveURL(/error=not_owner/);
   await expect(page.getByTestId("login-error")).toContainText("not allowed");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
 });
