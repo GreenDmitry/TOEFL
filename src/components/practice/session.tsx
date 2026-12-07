@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
-import { fetchNextItem, finishAttempt, saveResponse, startAttempt, type BankItem } from "@/lib/practice/client";
+import { fetchNextItem, finishAttempt, saveResponse, startAttempt, updateAttemptMeta, type BankItem } from "@/lib/practice/client";
 import { draftItemIds } from "@/lib/local-db";
 import { buttonClass, Card } from "../ui";
 import { SplitLayout } from "../app-shell";
@@ -29,6 +29,10 @@ const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
   write_email: 1,
   write_academic_discussion: 1,
 };
+
+// Timing helpers live outside the component (event-handler use only).
+const nowMs = () => performance.now();
+const msSince = (t: number) => performance.now() - t;
 
 type Phase = "setup" | "loading" | "empty" | "generating" | "playing" | "summary" | "error";
 
@@ -62,7 +66,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         if (!r.item) return setPhase("empty");
         usedIds.current.push(r.item.id);
         setItem(r.item);
-        itemStart.current = performance.now();
+        itemStart.current = nowMs();
         setPhase("playing");
       } catch (e) {
         setMessage(String((e as Error).message));
@@ -113,37 +117,41 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const onSubmit = async (r: PlayerResult) => {
     if (!attemptId || !item) return;
     const band = typeof r.scores?.band === "number" ? (r.scores.band as number) : undefined;
-    setResults((x) => [...x, { correct: r.score.correct, total: r.score.total, band }]);
+    const next = [...results, { correct: r.score.correct, total: r.score.total, band }];
+    setResults(next);
     try {
       await saveResponse({
         attemptId,
         item,
         userAnswer: r.userAnswer,
         isCorrect: r.score.total ? r.score.correct === r.score.total : null,
-        timeMs: performance.now() - itemStart.current,
+        timeMs: msSince(itemStart.current),
         scores: r.scores ?? { correct: r.score.correct, total: r.score.total, marks: r.score.marks },
         feedback: r.feedback,
         errors: r.score.errors,
       });
+      // Keep the running result on the attempt, so unfinished sessions still show it in History.
+      await updateAttemptMeta(attemptId, summaryMeta(next));
     } catch (e) {
       setMessage(`Saving failed: ${(e as Error).message}`);
     }
   };
 
+  const summaryMeta = (rs: typeof results) => {
+    const bands = rs.map((r) => r.band).filter((b): b is number => b !== undefined);
+    return {
+      task_type: taskType,
+      level,
+      items: rs.length,
+      correct: rs.reduce((s, r) => s + r.correct, 0),
+      total: rs.reduce((s, r) => s + r.total, 0),
+      ...(bands.length ? { band: bands.reduce((a, b) => a + b, 0) / bands.length } : {}),
+    };
+  };
+
   const onNext = async () => {
     if (index + 1 >= count) {
-      const correct = results.reduce((s, r) => s + r.correct, 0);
-      const total = results.reduce((s, r) => s + r.total, 0);
-      const bands = results.map((r) => r.band).filter((b): b is number => b !== undefined);
-      if (attemptId)
-        await finishAttempt(attemptId, {
-          task_type: taskType,
-          level,
-          items: results.length,
-          correct,
-          total,
-          ...(bands.length ? { band: bands.reduce((a, b) => a + b, 0) / bands.length } : {}),
-        });
+      if (attemptId) await finishAttempt(attemptId, summaryMeta(results));
       setPhase("summary");
       return;
     }

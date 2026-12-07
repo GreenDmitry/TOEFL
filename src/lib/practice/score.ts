@@ -66,4 +66,20 @@ export const CATEGORY_LABELS: Record<string, string> = {
   author_purpose: "Author's purpose",
   purpose: "Purpose of a text",
   word_order: "Word order (Build a Sentence)",
+  writing_article: "Articles (writing)",
+  writing_verb_tense: "Verb tenses (writing)",
+  writing_subject_verb_agreement: "Subject–verb agreement",
+  writing_preposition: "Prepositions",
+  writing_word_choice: "Word choice",
+  writing_collocation: "Collocations (writing)",
+  writing_word_form: "Word forms (writing)",
+  writing_plural: "Plurals",
+  writing_spelling: "Spelling",
+  writing_punctuation: "Punctuation",
+  writing_sentence_structure: "Sentence structure",
+  writing_register: "Register & tone",
+  writing_cohesion: "Cohesion & linking",
+  writing_other: "Other writing errors",
 };
+
+export const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c.replace(/_/g, " ");

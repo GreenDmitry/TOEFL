@@ -105,6 +105,10 @@ export async function saveResponse(r: SavedResponse): Promise<string> {
   return data.id;
 }
 
+export async function updateAttemptMeta(attemptId: string, meta: Record<string, unknown>) {
+  await supabaseBrowser().from("attempts").update({ meta }).eq("id", attemptId);
+}
+
 export async function finishAttempt(attemptId: string, meta: Record<string, unknown>) {
   await supabaseBrowser()
     .from("attempts")

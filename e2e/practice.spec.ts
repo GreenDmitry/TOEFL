@@ -172,3 +172,28 @@ test("Writing: word count, draft survives reload, scoring view renders", async (
   await page.getByRole("tab", { name: "Band-6 model answer" }).click();
   await expect(page.getByText("Dear Professor Lindqvist, …")).toBeVisible();
 });
+
+test("History lists the sessions and opens one with answers + explanations", async ({ page }) => {
+  await loginOk(page);
+  await page.goto("/history");
+  const row = page.getByRole("link", { name: /Read in Daily Life/ }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("2/3");
+  await row.click();
+  await expect(page).toHaveURL(/\/history\/view\?id=/);
+  await expect(page.getByText("Library Study Rooms: New Booking Rules")).toBeVisible();
+  await expect(page.getByText(/^✗ /).first()).toBeVisible(); // the wrong pick is marked
+  await expect(page.getByText(/^✓ /).first()).toBeVisible(); // the key is marked
+});
+
+test("Weak spots ranks the logged categories and links to a drill", async ({ page }) => {
+  await loginOk(page);
+  await page.goto("/weak-spots");
+  const row = page.getByRole("listitem").filter({ hasText: "Inference" });
+  await expect(row).toBeVisible();
+  await row.getByRole("link", { name: "Practise" }).click();
+  await expect(page).toHaveURL(/\/practice\/read_daily_life/);
+  await page.goto("/");
+  await expect(page.getByText("Top weak spots")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Inference" })).toBeVisible();
+});
