@@ -84,6 +84,32 @@ test("in-app limits apply immediately and never exceed the env ceiling", async (
   }
 });
 
+test("bank fills stop at the target on the server, without any AI call", async ({ request }) => {
+  const cookie = await sessionCookie(OWNER.email, OWNER.password);
+  const id = await ownerId();
+  const a = admin();
+  const rows = Array.from({ length: 20 }, () => ({
+    owner_id: id,
+    section: "writing",
+    task_type: "write_email",
+    cefr_level: "C2",
+    content: { e2e: true },
+    status: "validated",
+    topic: "e2e-target",
+  }));
+  await a.from("items").insert(rows);
+  try {
+    const before = (await a.from("usage_log").select("id", { count: "exact", head: true })).count;
+    const r = await request.post("/api/admin/generate-batch", { headers: { cookie }, data: { taskType: "write_email", level: "C2" } });
+    expect(r.status()).toBe(200);
+    expect(await r.json()).toMatchObject({ status: "skipped", reason: "target_reached" });
+    const after = (await a.from("usage_log").select("id", { count: "exact", head: true })).count;
+    expect(after).toBe(before); // nothing was paid for
+  } finally {
+    await a.from("items").delete().eq("topic", "e2e-target");
+  }
+});
+
 test("rate limit returns 429 after the per-route limit", async ({ request }) => {
   const cookie = await sessionCookie(OWNER.email, OWNER.password);
   await admin().from("api_requests").delete().eq("route", "azure.token");

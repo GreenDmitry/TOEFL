@@ -42,7 +42,7 @@ export default function WeakSpotsPage() {
               <span className="w-44">
                 <Trend w={w} />
               </span>
-              <Link href={`/practice/${drillFor(w)}`} className={buttonClass.secondary}>
+              <Link href={drillFor(w)} className={buttonClass.secondary}>
                 Practise
               </Link>
             </li>

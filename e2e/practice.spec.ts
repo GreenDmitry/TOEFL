@@ -192,8 +192,40 @@ test("Weak spots ranks the logged categories and links to a drill", async ({ pag
   const row = page.getByRole("listitem").filter({ hasText: "Inference" });
   await expect(row).toBeVisible();
   await row.getByRole("link", { name: "Practise" }).click();
-  await expect(page).toHaveURL(/\/practice\/read_daily_life/);
+  await expect(page).toHaveURL(/\/practice\/read_daily_life\?focus=inference/);
+  await expect(page.getByText("Targeted drill: Inference")).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Top weak spots")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Inference" })).toBeVisible();
+});
+
+test("Focus mode: only items that train the weak spot; otherwise a focused generation", async ({ page }) => {
+  // The C2 fixture paragraph has 3 collocation blanks (relevant) and 1 morphology blank (not enough).
+  // Mistake review: a focused drill offers an item answered wrongly last time, never one solved correctly.
+  const owner = await ownerId();
+  const { data: att } = await admin().from("attempts").select("id").eq("owner_id", owner).limit(1).single();
+  const { error } = await admin()
+    .from("responses")
+    .insert({ owner_id: owner, attempt_id: att!.id, item_id: ids.complete_the_words, is_correct: false, scores: {} });
+  expect(error).toBeNull();
+  await loginOk(page);
+  await page.goto("/practice/complete_the_words?focus=ctw_collocation");
+  await expect(page.getByText("Targeted drill: Collocations")).toBeVisible();
+  await page.getByRole("radio", { name: LEVEL }).click();
+  await page.getByRole("spinbutton").fill("1");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("Fill in the missing letters")).toBeVisible();
+
+  let body: Record<string, unknown> | null = null;
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    body = r.request().postDataJSON();
+    await r.fulfill({ status: 429, json: { status: 429, error: "budget_exceeded", spentUsd: 1, budgetUsd: 1 } });
+  });
+  await page.goto("/practice/complete_the_words?focus=ctw_morphology");
+  await page.getByRole("radio", { name: LEVEL }).click();
+  await page.getByRole("spinbutton").fill("1");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText(/No new C2 items in your bank that target “Word formation”/)).toBeVisible();
+  await page.getByRole("button", { name: "Generate a word formation item" }).click();
+  await expect.poll(() => body).toMatchObject({ taskType: "complete_the_words", level: LEVEL, focus: "ctw_morphology" });
 });

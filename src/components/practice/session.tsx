@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { focusSpec } from "@config/focus";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
 import { fetchNextItem, finishAttempt, saveResponse, startAttempt, updateAttemptMeta, type BankItem } from "@/lib/practice/client";
 import { draftItemIds } from "@/lib/local-db";
@@ -43,6 +45,8 @@ type Phase = "setup" | "loading" | "empty" | "generating" | "playing" | "summary
 export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const spec = TASK_SPECS[taskType];
   const Player = PLAYERS[taskType]!;
+  const focus = useSearchParams().get("focus");
+  const fspec = focusSpec(focus);
   const [level, setLevel] = useState<CefrLevel>("C1");
   const [count, setCount] = useState(DEFAULT_COUNT[taskType] ?? 3);
   const [phase, setPhase] = useState<Phase>("setup");
@@ -61,7 +65,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       try {
         // Writing: resume a prompt with an unfinished draft on this device first.
         const prefer = spec.section === "writing" && taskType !== "build_a_sentence" ? await draftItemIds() : [];
-        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer);
+        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, fspec ? focus : null);
         setUnseenLeft(r.unseenLeft);
         if (!r.item) return setPhase("empty");
         usedIds.current.push(r.item.id);
@@ -73,7 +77,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         setPhase("error");
       }
     },
-    [taskType, spec.section],
+    [taskType, spec.section, fspec, focus],
   );
 
   const start = async () => {
@@ -96,7 +100,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     const res = await fetch("/api/admin/generate-batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ taskType, level }),
+      body: JSON.stringify(fspec ? { taskType, level, focus } : { taskType, level, force: true }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
     if (!res || !res.ok) {
@@ -142,6 +146,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     return {
       task_type: taskType,
       level,
+      ...(fspec ? { focus } : {}),
       items: rs.length,
       correct: rs.reduce((s, r) => s + r.correct, 0),
       total: rs.reduce((s, r) => s + r.total, 0),
@@ -162,6 +167,17 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   if (phase === "setup")
     return (
       <Card className="max-w-xl">
+        {fspec ? (
+          <div className="mb-4 rounded-lg border border-accent bg-accent-soft px-3 py-2.5 text-sm">
+            <p className="font-medium">Targeted drill: {fspec.label}</p>
+            <p className="text-muted">
+              Items are chosen because they train this weak spot.{" "}
+              <Link href={`/practice/${taskType}`} className="text-accent hover:underline">
+                Practise everything instead
+              </Link>
+            </p>
+          </div>
+        ) : null}
         <p className="mb-4 text-sm text-muted">{spec.summary}</p>
         <div className="mb-4">
           <p className="mb-1.5 text-sm">Level</p>
@@ -288,13 +304,19 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       {phase === "error" && <p className="text-sm text-bad">Something went wrong: {message}</p>}
       {(phase === "empty" || phase === "generating") && (
         <Card>
-          <p className="mb-1 font-medium">No more {level} items of this type in your bank.</p>
+          <p className="mb-1 font-medium">
+            {fspec
+              ? `No new ${level} items in your bank that target “${fspec.label}”.`
+              : `No more ${level} items of this type in your bank.`}
+          </p>
           <p className="mb-4 text-sm text-muted">
-            Generate a new one now (about 10–100 seconds, charged to the item-bank budget), or pick another level.
+            {fspec
+              ? "Generate one built around this weak spot (about 10–100 seconds, charged to the item-bank budget), or pick another level."
+              : "Generate a new one now (about 10–100 seconds, charged to the item-bank budget), or pick another level."}
           </p>
           <div className="flex flex-wrap gap-3">
             <button className={buttonClass.primary} onClick={generate} disabled={phase === "generating"}>
-              {phase === "generating" ? "Generating and validating…" : "Generate a new item"}
+              {phase === "generating" ? "Generating and validating…" : fspec ? `Generate a ${fspec.label.toLowerCase()} item` : "Generate a new item"}
             </button>
             <button className={buttonClass.secondary} onClick={() => setPhase("setup")} disabled={phase === "generating"}>
               Change level

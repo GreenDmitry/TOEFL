@@ -1,5 +1,6 @@
 "use client";
 import type { TaskType } from "@config/exam";
+import { focusTaskType } from "@config/focus";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { BankItem } from "./client";
 
@@ -83,10 +84,7 @@ export async function weakSpots(): Promise<WeakSpot[]> {
   return [...map.values()].sort((a, b) => b.last7 - a.last7 || b.total - a.total);
 }
 
-/** Task type to drill for an error category (basic Phase 2 targeting). */
+/** Link to a targeted drill for a weak spot: the right task type + focus on the category. */
 export function drillFor(w: WeakSpot): string {
-  if (w.category.startsWith("ctw_")) return "complete_the_words";
-  if (w.category === "word_order") return "build_a_sentence";
-  if (w.category.startsWith("writing_")) return w.taskTypes.includes("write_email") ? "write_email" : "write_academic_discussion";
-  return w.taskTypes.includes("read_academic_passage") ? "read_academic_passage" : "read_daily_life";
+  return `/practice/${focusTaskType(w.category, w.taskTypes)}?focus=${encodeURIComponent(w.category)}`;
 }

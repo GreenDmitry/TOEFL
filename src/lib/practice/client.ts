@@ -1,6 +1,7 @@
 "use client";
 import type { CefrLevel, Section, TaskType } from "@config/exam";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { focusSpec } from "@config/focus";
 
 export interface BankItem {
   id: string;
@@ -24,25 +25,52 @@ export async function fetchNextItem(
   exclude: string[] = [],
   /** item ids to resume first (e.g. ones with an unfinished local draft) */
   prefer: string[] = [],
+  /** weak-spot category: only items that train it, most relevant first */
+  focus?: string | null,
 ): Promise<{ item: BankItem | null; unseenLeft: number; total: number }> {
   const sb = supabaseBrowser();
-  const { data: ids, error } = await sb
+  const spec = focusSpec(focus);
+  const { data: rows, error } = await sb
     .from("items")
-    .select("id")
+    .select(spec ? "id, task_type, content, explanation" : "id")
     .eq("task_type", taskType)
     .eq("cefr_level", level)
     .eq("status", "validated")
     .limit(1000);
   if (error) throw error;
-  const all = (ids ?? []).map((r) => r.id as string).filter((id) => !exclude.includes(id));
+  type Row = { id: string; task_type: string; content: unknown; explanation: unknown };
+  const relevance = new Map<string, number>();
+  let list = (rows ?? []) as unknown as Row[];
+  if (spec) {
+    list = list.filter((r) => {
+      const sc = spec.score(r);
+      relevance.set(r.id, sc);
+      return sc >= spec.minScore;
+    });
+  }
+  const all = list.map((r) => r.id).filter((id) => !exclude.includes(id));
   if (!all.length) return { item: null, unseenLeft: 0, total: 0 };
 
-  const { data: seenRows } = await sb.from("responses").select("item_id").in("item_id", all);
+  const { data: seenRows } = await sb
+    .from("responses")
+    .select("item_id, is_correct, created_at")
+    .in("item_id", all)
+    .order("created_at", { ascending: true });
   const seen = new Set((seenRows ?? []).map((r) => r.item_id as string));
+  // last result per item (ordered ascending, so the last write wins)
+  const lastCorrect = new Map<string, boolean | null>();
+  for (const r of seenRows ?? []) lastCorrect.set(r.item_id as string, r.is_correct as boolean | null);
   const unseen = all.filter((id) => !seen.has(id));
   const resume = prefer.find((id) => all.includes(id));
-  const pool = unseen.length ? unseen : all;
-  const pick = resume ?? pool[Math.floor(Math.random() * pool.length)];
+  // Focused drills: new items first, then items answered wrongly last time (mistake review);
+  // never items already solved correctly.
+  const missed = all.filter((id) => seen.has(id) && lastCorrect.get(id) === false);
+  const pool = spec ? (unseen.length ? unseen : missed) : unseen.length ? unseen : all;
+  if (!resume && !pool.length) return { item: null, unseenLeft: 0, total: all.length };
+  // Focus: random among the most relevant third; otherwise uniform random.
+  const ranked = spec ? [...pool].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0)) : pool;
+  const top = spec ? ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3))) : ranked;
+  const pick = resume ?? top[Math.floor(Math.random() * top.length)];
 
   const { data: item, error: e2 } = await sb
     .from("items")
