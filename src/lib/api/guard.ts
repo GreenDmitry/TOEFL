@@ -37,9 +37,22 @@ export const deny = (d: GuardDenial) => NextResponse.json(d, { status: d.status 
  * budget cap → handler. Every /api/* route must be wrapped (plan §1).
  */
 export function guarded(opts: GuardOptions, handler: Handler) {
+  const inner = guardedInner(opts, handler);
   return async (req: NextRequest, route: RouteParams): Promise<Response> => {
     // Always request-time: never prerender a guarded route at build (Cache Components).
     await connection();
+    try {
+      return await inner(req, route);
+    } catch (e) {
+      // Anything unexpected in the guard itself: fail closed with JSON, never an invalid response.
+      console.error(`[${opts.route}] guard error`, e);
+      return NextResponse.json({ error: "internal_error" }, { status: 500 });
+    }
+  };
+}
+
+function guardedInner(opts: GuardOptions, handler: Handler) {
+  return async (req: NextRequest, route: RouteParams): Promise<Response> => {
     let env: ReturnType<typeof serverEnv>;
     try {
       env = serverEnv();

@@ -6,6 +6,15 @@ import { cleanEnv } from "./env-clean";
  * Server-only environment. Never import this from a Client Component.
  * Model names are read from env so they can be swapped (plan §1).
  */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const optional = z.string().trim().min(1).optional().catch(undefined);
 
 const ServerEnv = z.object({
@@ -14,8 +23,15 @@ const ServerEnv = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OWNER_EMAIL: z.email().transform((e) => e.toLowerCase()),
   DAILY_BUDGET_USD: z.coerce.number().positive().default(3),
-  /** IANA zone that defines "today" for the budget cap. */
-  BUDGET_TIMEZONE: z.string().default("UTC"),
+  /** IANA zone that defines "today" for the budget cap. An invalid zone falls back to UTC (logged). */
+  BUDGET_TIMEZONE: z
+    .string()
+    .default("UTC")
+    .transform((tz) => {
+      if (isValidTimeZone(tz)) return tz;
+      console.warn(`BUDGET_TIMEZONE is not a valid IANA time zone (e.g. "Asia/Jerusalem"); using UTC`);
+      return "UTC";
+    }),
 
   OPENAI_API_KEY: optional,
   OPENAI_MODEL_GENERATE: optional,
