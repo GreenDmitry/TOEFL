@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardTitle, PageHeader, buttonClass, inputClass } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { InstallHint } from "@/components/install-hint";
+import { BankPanel } from "@/components/bank-panel";
 import { useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -133,8 +134,15 @@ export default function SettingsPage() {
                 <span>This month</span>
                 <span className="tabular">${usage.monthUsd.toFixed(2)}</span>
               </div>
+              <div className="mt-3 flex justify-between text-sm">
+                <span>Item bank (this month)</span>
+                <span className="tabular">
+                  ${usage.bankMonthUsd.toFixed(2)} / ${usage.bankBudgetUsd.toFixed(2)}
+                </span>
+              </div>
               <p className="mt-3 text-xs text-muted">
-                Paid AI calls are refused once today&apos;s spend reaches the cap ({usage.calls} calls this month).
+                Practice and scoring stop at the daily cap; bank generation has its own monthly budget ({usage.calls}{" "}
+                calls this month).
               </p>
             </>
           )}
@@ -155,6 +163,8 @@ export default function SettingsPage() {
           )}
           <p className="mt-3 text-xs text-muted">Keys live only in server environment variables.</p>
         </Card>
+
+        <BankPanel />
 
         <Card>
           <CardTitle>App</CardTitle>

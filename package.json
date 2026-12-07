@@ -17,7 +17,9 @@
     "db:reset": "supabase db reset",
     "db:test": "node scripts/test-rls.mjs",
     "owner:create": "node --env-file=.env.local scripts/create-owner.mjs",
-    "dev:up": "bash scripts/dev-up.sh"
+    "dev:up": "bash scripts/dev-up.sh",
+    "gen": "node --conditions=react-server --import tsx scripts/gen.ts",
+    "gen:ab": "node --conditions=react-server --import tsx scripts/ab-validator.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

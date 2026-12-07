@@ -6,6 +6,9 @@ export interface Usage {
   monthUsd: number;
   dailyBudgetUsd: number;
   remainingTodayUsd: number;
+  bankMonthUsd: number;
+  bankBudgetUsd: number;
+  remainingBankUsd: number;
   timezone: string;
   byRoute: Record<string, number>;
   calls: number;

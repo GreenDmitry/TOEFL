@@ -335,3 +335,6 @@ export function questionRange(blocks: ModuleBlock[]): { min: number; max: number
 
 export const totalTimeSec = (sections: readonly Section[] = SECTION_ORDER) =>
   sections.reduce((s, id) => s + SECTION_SPECS[id].timeLimitSec, 0);
+
+/** Minimum validated stock per task type × CEFR level (plan §4.1). */
+export const BANK_TARGET_PER_LEVEL = 20;
