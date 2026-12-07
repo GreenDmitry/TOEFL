@@ -4,34 +4,47 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f7f7f5;
+  --bg: #f5f6fa;
   --surface: #ffffff;
-  --surface-2: #f0f0ed;
-  --border: #e3e3df;
-  --fg: #1c1d1f;
-  --muted: #6b6d72;
-  --accent: #2f5d8a;
+  --surface-2: #f0f2f7;
+  --border: #e4e7ee;
+  --fg: #151826;
+  --muted: #667085;
+  --accent: #4353d6;
+  --accent-strong: #3442b8;
   --accent-fg: #ffffff;
-  --accent-soft: #e6eef6;
-  --good: #2e7d4f;
-  --warn: #a6670c;
-  --bad: #b3372f;
+  --accent-soft: #eceefd;
+  --good: #1f8a5b;
+  --warn: #b76e0b;
+  --bad: #c23a32;
+  /* section colours */
+  --sec-reading: #2f78db;
+  --sec-listening: #7c5ce6;
+  --sec-writing: #d98a1f;
+  --sec-speaking: #1c9a72;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 8px rgb(16 24 40 / 0.05);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #111214;
-  --surface: #1a1b1e;
-  --surface-2: #222327;
-  --border: #2e3035;
-  --fg: #e8e8e6;
-  --muted: #9a9ca2;
-  --accent: #7fb0e0;
-  --accent-fg: #0d1520;
-  --accent-soft: #1d2a38;
-  --good: #6cc28f;
-  --warn: #e0a84a;
-  --bad: #ec7d74;
+  --bg: #0d0f15;
+  --surface: #151820;
+  --surface-2: #1c2029;
+  --border: #282d39;
+  --fg: #e9ebf1;
+  --muted: #9aa1b3;
+  --accent: #8c98ff;
+  --accent-strong: #a3adff;
+  --accent-fg: #0c0f1f;
+  --accent-soft: #1f2442;
+  --good: #5cc796;
+  --warn: #e3a54d;
+  --bad: #f07c73;
+  --sec-reading: #6aa7f4;
+  --sec-listening: #a891f6;
+  --sec-writing: #f0b25a;
+  --sec-speaking: #4fcaa0;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
 
@@ -48,6 +61,11 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
+  --color-accent-strong: var(--accent-strong);
+  --color-sec-reading: var(--sec-reading);
+  --color-sec-listening: var(--sec-listening);
+  --color-sec-writing: var(--sec-writing);
+  --color-sec-speaking: var(--sec-speaking);
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -73,6 +91,7 @@ textarea {
   font-size: max(16px, 1rem);
 }
 
+.shadow-card { box-shadow: var(--shadow); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .tabular { font-variant-numeric: tabular-nums; }

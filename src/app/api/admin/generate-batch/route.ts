@@ -18,6 +18,15 @@ const Body = z.object({
   focus: z.enum(Object.keys(FOCUS_SPECS) as [string, ...string[]]).optional(),
   /** practice "generate a new item": allowed beyond the bank target */
   force: z.boolean().optional(),
+  /** optional topic chosen by the user (on-demand generation) */
+  topic: z
+    .string()
+    .trim()
+    .max(80)
+    .transform((t) => t.replace(/[\r\n]+/g, " "))
+    .optional(),
+  /** bank-fill target per level chosen in Settings (capped) */
+  target: z.number().int().min(1).max(100).optional(),
 });
 
 /**
@@ -37,7 +46,7 @@ export const POST = guarded(
       return NextResponse.json({ error: "openai_not_configured" }, { status: 503 });
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
-    const { taskType, level, focus, force } = parsed.data;
+    const { taskType, level, focus, force, topic, target } = parsed.data;
     // Server-side target: bank fills stop at BANK_TARGET_PER_LEVEL regardless of
     // how many tabs/devices run the Fill loop. Focused and on-demand items are exempt.
     if (!focus && !force) {
@@ -48,7 +57,7 @@ export const POST = guarded(
         .eq("task_type", taskType)
         .eq("cefr_level", level)
         .eq("status", "validated");
-      if ((count ?? 0) >= BANK_TARGET_PER_LEVEL)
+      if ((count ?? 0) >= (target ?? BANK_TARGET_PER_LEVEL))
         return NextResponse.json({ status: "skipped", reason: "target_reached", taskType, level, have: count });
     }
     const r = await generateItem({
@@ -56,6 +65,7 @@ export const POST = guarded(
       taskType: taskType as (typeof PHASE2_TASK_TYPES)[number],
       level,
       focus,
+      topic: topic || undefined,
       route: focus ? "admin.generate-focused" : "admin.generate-batch",
     });
     return NextResponse.json(r);

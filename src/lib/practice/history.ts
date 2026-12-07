@@ -88,3 +88,49 @@ export async function weakSpots(): Promise<WeakSpot[]> {
 export function drillFor(w: WeakSpot): string {
   return `/practice/${focusTaskType(w.category, w.taskTypes)}?focus=${encodeURIComponent(w.category)}`;
 }
+
+export interface SectionStat {
+  section: string;
+  sessions: number;
+  correct: number;
+  total: number;
+  /** average writing band, if any scored writing */
+  band: number | null;
+}
+
+/** Practice activity of the last 30 days per section + streak of consecutive practice days. */
+export async function practiceStats(): Promise<{ sections: Record<string, SectionStat>; streak: number; last7: number }> {
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const { data } = await supabaseBrowser()
+    .from("attempts")
+    .select("section, started_at, meta")
+    .gte("started_at", since)
+    .order("started_at", { ascending: false })
+    .limit(1000);
+  const sections: Record<string, SectionStat> = {};
+  const days = new Set<string>();
+  let last7 = 0;
+  const bands: Record<string, number[]> = {};
+  for (const a of data ?? []) {
+    const m = (a.meta ?? {}) as AttemptRow["meta"];
+    if (!m.items) continue; // nothing answered
+    const s = (sections[a.section ?? "other"] ??= { section: a.section ?? "other", sessions: 0, correct: 0, total: 0, band: null });
+    s.sessions++;
+    s.correct += m.correct ?? 0;
+    s.total += m.total ?? 0;
+    if (typeof m.band === "number") (bands[s.section] ??= []).push(m.band);
+    const d = new Date(a.started_at);
+    days.add(d.toDateString());
+    if (Date.now() - d.getTime() < 7 * 86_400_000) last7++;
+  }
+  for (const [k, b] of Object.entries(bands)) sections[k].band = b.reduce((x, y) => x + y, 0) / b.length;
+  // streak: consecutive days up to today (or yesterday)
+  let streak = 0;
+  const day = new Date();
+  if (!days.has(day.toDateString())) day.setDate(day.getDate() - 1);
+  while (days.has(day.toDateString())) {
+    streak++;
+    day.setDate(day.getDate() - 1);
+  }
+  return { sections, streak, last7 };
+}

@@ -1,10 +1,20 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { focusSpec } from "@config/focus";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
-import { fetchNextItem, finishAttempt, saveResponse, startAttempt, updateAttemptMeta, type BankItem } from "@/lib/practice/client";
+import {
+  fetchItemById,
+  fetchNextItem,
+  finishAttempt,
+  generateOnDemand,
+  saveResponse,
+  startAttempt,
+  updateAttemptMeta,
+  type BankItem,
+} from "@/lib/practice/client";
+import { GenerateProgress } from "./generate-progress";
 import { draftItemIds } from "@/lib/local-db";
 import { buttonClass, Card } from "../ui";
 import { SplitLayout } from "../app-shell";
@@ -45,8 +55,11 @@ type Phase = "setup" | "loading" | "empty" | "generating" | "playing" | "summary
 export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const spec = TASK_SPECS[taskType];
   const Player = PLAYERS[taskType]!;
-  const focus = useSearchParams().get("focus");
+  const params = useSearchParams();
+  const focus = params.get("focus");
   const fspec = focusSpec(focus);
+  /** an item generated on demand from the practice hub: start with it right away */
+  const startItemId = params.get("item");
   const [level, setLevel] = useState<CefrLevel>("C1");
   const [count, setCount] = useState(DEFAULT_COUNT[taskType] ?? 3);
   const [phase, setPhase] = useState<Phase>("setup");
@@ -56,66 +69,83 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<{ correct: number; total: number; band?: number }[]>([]);
   const [unseenLeft, setUnseenLeft] = useState<number | null>(null);
+  const [usedAvailable, setUsedAvailable] = useState(0);
+  /** set once the user agrees to reuse already-used items in this session */
+  const [allowSeen, setAllowSeen] = useState(false);
   const usedIds = useRef<string[]>([]);
   const itemStart = useRef(0);
 
+  const play = (it: BankItem) => {
+    usedIds.current.push(it.id);
+    setItem(it);
+    itemStart.current = nowMs();
+    setPhase("playing");
+  };
+
   const load = useCallback(
-    async (lvl: CefrLevel) => {
+    async (lvl: CefrLevel, reuse = allowSeen) => {
       setPhase("loading");
       try {
         // Writing: resume a prompt with an unfinished draft on this device first.
         const prefer = spec.section === "writing" && taskType !== "build_a_sentence" ? await draftItemIds() : [];
-        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, fspec ? focus : null);
+        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, fspec ? focus : null, reuse);
         setUnseenLeft(r.unseenLeft);
+        setUsedAvailable(r.usedAvailable);
         if (!r.item) return setPhase("empty");
-        usedIds.current.push(r.item.id);
-        setItem(r.item);
-        itemStart.current = nowMs();
-        setPhase("playing");
+        play(r.item);
       } catch (e) {
         setMessage(String((e as Error).message));
         setPhase("error");
       }
     },
-    [taskType, spec.section, fspec, focus],
+    [taskType, spec.section, fspec, focus, allowSeen],
   );
 
-  const start = async () => {
+  const start = async (first?: BankItem) => {
     setPhase("loading");
     try {
       setAttemptId(await startAttempt(spec.section, taskType, level));
       setIndex(0);
       setResults([]);
       usedIds.current = [];
-      await load(level);
+      if (first) play(first);
+      else await load(level);
     } catch (e) {
       setMessage(String((e as Error).message));
       setPhase("error");
     }
   };
 
+  // Opened from "Generate new exercise": start a one-item session with that item.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!startItemId || autoStarted.current) return;
+    autoStarted.current = true;
+    fetchItemById(startItemId).then((it) => {
+      if (!it) return;
+      setLevel(it.cefr_level);
+      setCount(1);
+      start(it);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once for the given item
+  }, [startItemId]);
+
   const generate = async () => {
     setPhase("generating");
     setMessage(null);
-    const res = await fetch("/api/admin/generate-batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fspec ? { taskType, level, focus } : { taskType, level, force: true }),
-    }).catch(() => null);
-    const body = res ? await res.json().catch(() => ({})) : {};
-    if (!res || !res.ok) {
-      setMessage(
-        body.error === "budget_exceeded"
-          ? "The monthly item-bank budget is used up (Settings → Limits & AI)."
-          : `Could not generate an item (${body.error ?? "network error"}).`,
-      );
+    const r = await generateOnDemand({ taskType, level, focus: fspec ? focus : null });
+    if (!r.ok) {
+      setMessage(r.message);
       return setPhase("empty");
     }
-    if (body.status !== "validated") {
-      setMessage("The new item did not pass validation — trying again usually works.");
-      return setPhase("empty");
-    }
-    await load(level);
+    const it = await fetchItemById(r.itemId);
+    if (it) play(it);
+    else await load(level);
+  };
+
+  const reuseUsed = async () => {
+    setAllowSeen(true);
+    await load(level, true);
   };
 
   const onSubmit = async (r: PlayerResult) => {
@@ -206,7 +236,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
             className="ml-3 w-20 rounded-lg border border-border bg-surface px-2 py-1"
           />
         </label>
-        <button className={buttonClass.primary} onClick={start}>
+        <button className={buttonClass.primary} onClick={() => start()}>
           Start
         </button>
       </Card>
@@ -302,23 +332,32 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       {message && <p className="mb-4 text-sm text-warn">{message}</p>}
       {phase === "loading" && <div className="h-40 animate-pulse rounded-xl bg-surface-2" />}
       {phase === "error" && <p className="text-sm text-bad">Something went wrong: {message}</p>}
-      {(phase === "empty" || phase === "generating") && (
-        <Card>
-          <p className="mb-1 font-medium">
-            {fspec
-              ? `No new ${level} items in your bank that target “${fspec.label}”.`
-              : `No more ${level} items of this type in your bank.`}
+      {phase === "generating" && (
+        <Card className="max-w-lg">
+          <p className="mb-4 font-medium">Creating a new {fspec ? `${fspec.label.toLowerCase()} ` : ""}exercise for you…</p>
+          <GenerateProgress />
+        </Card>
+      )}
+      {phase === "empty" && (
+        <Card className="max-w-lg">
+          <p className="mb-1 text-lg font-semibold">
+            {fspec ? `You've done every ${level} item for “${fspec.label}”` : `You've done every ${level} exercise of this type`}
           </p>
-          <p className="mb-4 text-sm text-muted">
-            {fspec
-              ? "Generate one built around this weak spot (about 10–100 seconds, charged to the item-bank budget), or pick another level."
-              : "Generate a new one now (about 10–100 seconds, charged to the item-bank budget), or pick another level."}
+          <p className="mb-5 text-sm text-muted">
+            Should I generate a new one? It takes about 15–90 seconds and is checked by a second AI before you see it
+            (charged to the item-bank budget).
+            {usedAvailable > 0 && ` Or practise one you've already done (${usedAvailable} available).`}
           </p>
           <div className="flex flex-wrap gap-3">
-            <button className={buttonClass.primary} onClick={generate} disabled={phase === "generating"}>
-              {phase === "generating" ? "Generating and validating…" : fspec ? `Generate a ${fspec.label.toLowerCase()} item` : "Generate a new item"}
+            <button className={buttonClass.primary} onClick={generate}>
+              {fspec ? `Yes, generate a ${fspec.label.toLowerCase()} exercise` : "Yes, generate a new one"}
             </button>
-            <button className={buttonClass.secondary} onClick={() => setPhase("setup")} disabled={phase === "generating"}>
+            {usedAvailable > 0 && (
+              <button className={buttonClass.secondary} onClick={reuseUsed}>
+                Use a previous one (random)
+              </button>
+            )}
+            <button className={buttonClass.ghost} onClick={() => setPhase("setup")}>
               Change level
             </button>
           </div>

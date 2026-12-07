@@ -83,6 +83,7 @@ test("hub lists Phase 2 task types and future ones as coming soon", async ({ pag
   await page.goto("/practice");
   await expect(page.getByRole("link", { name: /Complete the Words/ })).toBeVisible();
   await expect(page.getByText("Coming in Phase 3").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate new exercise" }).first()).toBeVisible();
 });
 
 test("Complete the Words: type answers, auto-advance, all correct, saved to DB", async ({ page }) => {
@@ -225,7 +226,40 @@ test("Focus mode: only items that train the weak spot; otherwise a focused gener
   await page.getByRole("radio", { name: LEVEL }).click();
   await page.getByRole("spinbutton").fill("1");
   await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByText(/No new C2 items in your bank that target “Word formation”/)).toBeVisible();
-  await page.getByRole("button", { name: "Generate a word formation item" }).click();
+  await expect(page.getByText(/You've done every C2 item for “Word formation”/)).toBeVisible();
+  await page.getByRole("button", { name: "Yes, generate a word formation exercise" }).click();
   await expect.poll(() => body).toMatchObject({ taskType: "complete_the_words", level: LEVEL, focus: "ctw_morphology" });
+});
+
+test("Generate on demand: section dialog → validated item opens immediately", async ({ page }) => {
+  let body: Record<string, unknown> | null = null;
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    body = r.request().postDataJSON();
+    await r.fulfill({ json: { status: "validated", itemId: ids.complete_the_words, costUsd: 0.03, taskType: "complete_the_words", targetLevel: LEVEL, level: LEVEL, topic: "volcanoes", ms: 1, issues: [] } });
+  });
+  await loginOk(page);
+  await page.goto("/practice");
+  await page.getByRole("button", { name: "Generate new exercise" }).first().click(); // Reading
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Generate a new exercise")).toBeVisible();
+  await dialog.getByLabel("Task type").selectOption("complete_the_words");
+  await dialog.getByRole("radio", { name: LEVEL }).click();
+  await dialog.getByLabel(/Topic/).fill("volcanoes");
+  await dialog.getByRole("button", { name: "Generate" }).click();
+  await expect(page).toHaveURL(/\/practice\/complete_the_words\?item=/);
+  await expect(page.getByText("Fill in the missing letters", { exact: true })).toBeVisible();
+  expect(body).toMatchObject({ taskType: "complete_the_words", level: LEVEL, topic: "volcanoes", force: true });
+});
+
+test("No untouched items left: ask, then reuse a used one at random", async ({ page }) => {
+  // The C2 Complete the Words fixture has been answered in earlier tests → nothing untouched.
+  await loginOk(page);
+  await page.goto("/practice/complete_the_words");
+  await page.getByRole("radio", { name: LEVEL }).click();
+  await page.getByRole("spinbutton").fill("1");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText(/You've done every C2 exercise of this type/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Yes, generate a new one" })).toBeVisible();
+  await page.getByRole("button", { name: "Use a previous one (random)" }).click();
+  await expect(page.getByText("Fill in the missing letters", { exact: true })).toBeVisible();
 });

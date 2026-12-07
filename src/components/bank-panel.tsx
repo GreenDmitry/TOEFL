@@ -27,6 +27,8 @@ interface Result {
 }
 
 const CONCURRENCY = 4;
+const FILL_KEY = "bank-fill-settings";
+const MAX_TARGET = 100;
 const ATTEMPTS_PER_MISSING = 3;
 
 /**
@@ -40,6 +42,22 @@ export function BankPanel() {
   const [log, setLog] = useState<Result[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [spent, setSpent] = useState(0);
+  // Which levels to fill and how many validated items per level (remembered on this device).
+  const [levels, setLevels] = useState<CefrLevel[]>([...CEFR_LEVELS]);
+  const [target, setTarget] = useState<number>(20);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FILL_KEY) ?? "null");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted fill settings
+      if (Array.isArray(saved?.levels)) setLevels(saved.levels.filter((l: string) => (CEFR_LEVELS as readonly string[]).includes(l)));
+      if (Number.isInteger(saved?.target)) setTarget(Math.max(1, Math.min(MAX_TARGET, saved.target)));
+    } catch {}
+  }, []);
+  const saveFill = (lv: CefrLevel[], t: number) => {
+    setLevels(lv);
+    setTarget(t);
+    localStorage.setItem(FILL_KEY, JSON.stringify({ levels: lv, target: t }));
+  };
   const stop = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -79,13 +97,13 @@ export function BankPanel() {
     const buckets: { taskType: TaskType; level: CefrLevel; key: string }[] = [];
     for (const row of status.rows) {
       if (only && row.taskType !== only) continue;
-      for (const l of CEFR_LEVELS) {
+      for (const l of levels) {
         const key = `${row.taskType}/${l}`;
         const v = row.levels[l].validated;
         have.set(key, v);
-        if (v < status.target) {
+        if (v < target) {
           buckets.push({ taskType: row.taskType, level: l, key });
-          attemptsLeft.set(key, (status.target - v) * ATTEMPTS_PER_MISSING);
+          attemptsLeft.set(key, (target - v) * ATTEMPTS_PER_MISSING);
         }
       }
     }
@@ -98,7 +116,7 @@ export function BankPanel() {
       const open = buckets.filter(
         (b) =>
           (attemptsLeft.get(b.key) ?? 0) > 0 &&
-          (have.get(b.key) ?? 0) + (inFlight.get(b.key) ?? 0) < status.target,
+          (have.get(b.key) ?? 0) + (inFlight.get(b.key) ?? 0) < target,
       );
       if (!open.length) return null;
       open.sort(
@@ -117,7 +135,7 @@ export function BankPanel() {
       while (!stop.current) {
         const b = nextJob();
         if (!b) return;
-        const job = { taskType: b.taskType, level: b.level };
+        const job = { taskType: b.taskType, level: b.level, target };
         const done = () =>
           inFlight.set(b.key, Math.max(0, (inFlight.get(b.key) ?? 0) - 1));
         const res = await fetch("/api/admin/generate-batch", {
@@ -157,7 +175,7 @@ export function BankPanel() {
           }
           if (body.status === "skipped") {
             // the server says this bucket is already full (e.g. filled from another tab)
-            have.set(b.key, Math.max(have.get(b.key) ?? 0, status.target));
+            have.set(b.key, Math.max(have.get(b.key) ?? 0, target));
             continue;
           }
           const r = body as Result;
@@ -204,7 +222,7 @@ export function BankPanel() {
       (s, r) =>
         s +
         CEFR_LEVELS.reduce(
-          (a, l) => a + Math.max(0, status.target - r.levels[l].validated),
+          (a, l) => a + (levels.includes(l) ? Math.max(0, target - r.levels[l].validated) : 0),
           0,
         ),
       0,
@@ -214,7 +232,7 @@ export function BankPanel() {
     <Card className="lg:col-span-2">
       <CardTitle
         hint={
-          status ? `target ${status.target} validated per level` : undefined
+          status ? `target ${target} validated per selected level` : undefined
         }
       >
         Item bank
@@ -228,6 +246,43 @@ export function BankPanel() {
               OpenAI is not configured yet — generation is disabled.
             </p>
           )}
+          <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl bg-surface-2 px-4 py-3 text-sm">
+            <span className="text-muted">Fill levels</span>
+            <div className="flex gap-1.5" role="group" aria-label="Levels to fill">
+              {CEFR_LEVELS.map((l) => {
+                const on = levels.includes(l);
+                return (
+                  <button
+                    key={l}
+                    aria-pressed={on}
+                    disabled={!!running}
+                    onClick={() => {
+                      const next = on ? levels.filter((x) => x !== l) : [...levels, l];
+                      if (next.length) saveFill(CEFR_LEVELS.filter((x) => next.includes(x)), target);
+                    }}
+                    className={`rounded-lg border px-3 py-1 font-medium transition-colors ${
+                      on ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-muted"
+                    }`}
+                  >
+                    {l}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="flex items-center gap-2">
+              <span className="text-muted">Target per level</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_TARGET}
+                value={target}
+                disabled={!!running}
+                onChange={(e) => saveFill(levels, Math.max(1, Math.min(MAX_TARGET, Number(e.target.value) || 1)))}
+                className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-right tabular-nums"
+                aria-label="Target per level"
+              />
+            </label>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -255,7 +310,7 @@ export function BankPanel() {
                       return (
                         <td
                           key={l}
-                          className={`tabular px-2 py-2 text-right ${v >= status.target ? "text-good" : ""}`}
+                          className={`tabular px-2 py-2 text-right ${!levels.includes(l) ? "text-muted/50" : v >= target ? "text-good" : ""}`}
                         >
                           {v}
                         </td>
