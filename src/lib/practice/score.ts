@@ -43,6 +43,19 @@ export function scoreMcq(content: McqContent, key: McqKey, answers: (number | nu
   return { correct: marks.filter(Boolean).length, total: marks.length, marks, errors };
 }
 
+/** Listening MCQs: same scoring; error categories prefixed so they don't mix with reading. */
+export function scoreListening(
+  content: { questions: { type: string; stem: string }[] },
+  key: McqKey,
+  answers: (number | null)[],
+): ObjectiveScore {
+  const marks = key.answers.map((k, i) => answers[i] === k);
+  const errors = content.questions.flatMap((q, i) =>
+    marks[i] ? [] : [{ category: `listen_${q.type}`, detail: { question: i + 1, stem: q.stem, expected: key.answers[i], given: answers[i] } }],
+  );
+  return { correct: marks.filter(Boolean).length, total: marks.length, marks, errors };
+}
+
 export function scoreBas(key: BasKey, order: number[], focus: string): ObjectiveScore {
   const ok = checkBasOrder(key, order);
   return {
@@ -66,6 +79,12 @@ export const CATEGORY_LABELS: Record<string, string> = {
   author_purpose: "Author's purpose",
   purpose: "Purpose of a text",
   word_order: "Word order (Build a Sentence)",
+  listen_pragmatics: "Pragmatics & responses (listening)",
+  listen_main_idea: "Main idea (listening)",
+  listen_detail: "Key details (listening)",
+  listen_inference: "Inference (listening)",
+  listen_speaker_purpose: "Speaker's purpose (listening)",
+  listen_attitude: "Speaker's attitude (listening)",
   writing_article: "Articles (writing)",
   writing_verb_tense: "Verb tenses (writing)",
   writing_subject_verb_agreement: "Subject–verb agreement",

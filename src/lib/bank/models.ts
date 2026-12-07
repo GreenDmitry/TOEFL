@@ -7,7 +7,14 @@ import type { CefrLevel, TaskType } from "@config/exam";
  *   distractors were too easy to eliminate: 0/4 accepted vs 4/4);
  * - everything else: the cheap generator.
  */
-export const MCQ_TASKS: readonly TaskType[] = ["read_daily_life", "read_academic_passage"];
+export const MCQ_TASKS: readonly TaskType[] = [
+  "read_daily_life",
+  "read_academic_passage",
+  "listen_choose_response",
+  "listen_conversation",
+  "listen_announcement",
+  "listen_academic_talk",
+];
 
 export interface GeneratorModels {
   generate: string;

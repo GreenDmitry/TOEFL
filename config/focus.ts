@@ -66,6 +66,20 @@ export const FOCUS_SPECS: Record<string, FocusSpec> = {
   author_purpose: mcq("author_purpose", "Author's purpose", "why the writer includes a specific example or detail"),
   purpose: mcq("purpose", "Purpose of a text", "why the text was written or what it asks the reader to do"),
 
+  // Listening (drilled in the listening task type where the errors happened)
+  listen_pragmatics: {
+    label: "Pragmatics & responses",
+    taskType: "listen_choose_response",
+    instruction: "FOCUS: an indirect or idiomatic line whose appropriate reply depends on its function, not its words.",
+    score: () => 1,
+    minScore: 1,
+  },
+  listen_main_idea: mcq("main_idea", "Main idea (listening)", "the purpose or main point of what is heard"),
+  listen_detail: mcq("detail", "Key details (listening)", "details the speaker emphasises or repeats"),
+  listen_inference: mcq("inference", "Inference (listening)", "what the speaker implies or what will happen next"),
+  listen_speaker_purpose: mcq("speaker_purpose", "Speaker's purpose", "why the speaker says something or mentions an example"),
+  listen_attitude: mcq("attitude", "Speaker's attitude", "the speaker's opinion or feeling shown by word choice"),
+
   // Build a Sentence
   word_order: {
     label: "Word order",

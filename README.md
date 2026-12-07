@@ -3,7 +3,7 @@
 Single-owner prep app for the **new TOEFL iBT format (since 21 Jan 2026)**, 1–6 band scale.
 Next.js 16 (App Router, Cache Components) · Tailwind 4 · Supabase · OpenAI · Azure Speech · Serwist SW.
 
-Build plan: see the hand-off spec. **Status: Phase 1 complete; Phase 2 (Reading + Writing) complete.**
+Build plan: see the hand-off spec. **Status: Phases 1–2 complete; Phase 3 (Listening) complete — iPhone audio check pending.**
 
 ## Layout
 

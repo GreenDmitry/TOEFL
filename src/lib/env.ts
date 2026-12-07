@@ -49,7 +49,7 @@ const ServerEnv = z.object({
   OPENAI_MODEL_GENERATE_STRONG: optional,
   /** Generator for C2 items. */
   OPENAI_MODEL_GENERATE_C2: optional,
-  OPENAI_MODEL_TTS: optional,
+  OPENAI_MODEL_TTS: z.string().default("gpt-4o-mini-tts"),
   OPENAI_MODEL_STT: optional,
   OPENAI_MODEL_REALTIME: optional,
   OPENAI_MODEL_AUDIO_EVAL: optional,
@@ -87,7 +87,7 @@ export function configStatus() {
     models: {
       generate: Boolean(e.OPENAI_MODEL_GENERATE),
       score: Boolean(e.OPENAI_MODEL_SCORE),
-      tts: Boolean(e.OPENAI_MODEL_TTS),
+      tts: Boolean(e.OPENAI_MODEL_TTS && e.OPENAI_API_KEY),
       stt: Boolean(e.OPENAI_MODEL_STT),
       realtime: Boolean(e.OPENAI_MODEL_REALTIME),
       audioEval: Boolean(e.OPENAI_MODEL_AUDIO_EVAL),

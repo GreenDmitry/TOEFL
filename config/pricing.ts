@@ -31,8 +31,9 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   "gpt-6.1-terra": { inputPer1M: 1, cachedInputPer1M: 0.05, cacheWritePer1M: 1.25, outputPer1M: 5, verified: "2026-12-07" },
   "gpt-6-luna": { inputPer1M: 0.1, cachedInputPer1M: 0.01, cacheWritePer1M: 0.125, outputPer1M: 0.5, verified: "2026-12-07" },
   "text-embedding-3-small": { inputPer1M: 0.02, verified: "2026-12-07" },
-  // Unverified placeholders (Phases 3–4):
-  "gpt-4o-mini-tts": { inputPer1M: 0.6, outputPer1M: 12 },
+  // TTS: text input + audio output tokens (measured ≈ 29 audio tokens/s ≈ $0.021 per minute)
+  "gpt-4o-mini-tts": { inputPer1M: 0.6, outputPer1M: 12, verified: "2026-12-07" },
+  // Unverified placeholders (Phase 4):
   "gpt-4o-transcribe": { perAudioMinute: 0.006 },
   "whisper-1": { perAudioMinute: 0.006 },
   "azure-speech-pronunciation": { perAudioMinute: 0.022 },

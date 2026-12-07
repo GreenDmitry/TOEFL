@@ -10,7 +10,7 @@ import { useUsage } from "@/lib/hooks/use-usage";
 import { drillFor, practiceStats, weakSpots, type SectionStat, type WeakSpot } from "@/lib/practice/history";
 import { categoryLabel } from "@/lib/practice/score";
 
-const PHASE_OF: Record<string, number> = { listening: 3, speaking: 4 };
+const PHASE_OF: Record<string, number> = { speaking: 4 };
 
 function greeting() {
   const h = new Date().getHours();

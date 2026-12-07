@@ -11,6 +11,7 @@ import { taskDef } from "./tasks";
 import { normalise } from "./text";
 import { effectiveSettings } from "@/lib/settings";
 import { pickGenerator } from "./models";
+import { recordItemAudio } from "@/lib/audio/tts";
 import { focusSpec } from "@config/focus";
 import { CEFR_ESTIMATES, LEVEL_BASE, type BuiltItem } from "./types";
 
@@ -180,8 +181,10 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   // ---- 1. generate (static instructions first for prompt caching)
   const sys = loadPrompt("_shared/generate.system.md");
   const spec = loadPrompt(`${o.taskType}/generate.md`);
+  const listeningRules = def.section === "listening" ? loadPrompt("_shared/listening-rules.md") : null;
   const instructions = [
     sys.body,
+    ...(listeningRules ? [listeningRules.body] : []),
     spec.body,
     "## Example of the required format and quality",
     "Do NOT reuse its topic, names or wording. It illustrates structure only.",
@@ -269,7 +272,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   const reviewOnce = async (b: BuiltItem, model: string) => {
     const review = await callStructured({
       model,
-      instructions: `${vsys.body}\n\n${vspec.body}\n\nTask format summary: ${TASK_SPECS[o.taskType].summary}`,
+      instructions: `${vsys.body}\n\n${listeningRules ? listeningRules.body + "\n\n" : ""}${vspec.body}\n\nTask format summary: ${TASK_SPECS[o.taskType].summary}`,
       input: `Intended CEFR level: ${o.level}\n\nItem as the test taker sees it:\n${JSON.stringify(def.blindView(b), null, 2)}`,
       schema: validatorSchema(def.blindSchema),
       name: `${o.taskType}_review`,
@@ -367,7 +370,8 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       content: built.content,
       answer_key: answerKey,
       explanation: built.explanation,
-      status: accepted ? "validated" : "rejected",
+      // Audio items stay "draft" until their recordings are uploaded.
+      status: accepted ? (def.audio ? "draft" : "validated") : "rejected",
       validator_report: {
         verdict: v.verdict,
         accepted,
@@ -387,7 +391,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         ms: Date.now() - t0,
       },
       source: "ai",
-      prompt_version: versionTag([sys, spec, vsys, vspec]),
+      prompt_version: versionTag([sys, ...(listeningRules ? [listeningRules] : []), spec, vsys, vspec]),
       topic,
       content_hash: contentHash,
       embedding: vec(embedding),
@@ -395,6 +399,40 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
     .select("id")
     .single();
   if (error) throw new Error(`insert failed: ${error.message}`);
+
+  // ---- 6. listening/speaking: record audio only for accepted items
+  if (accepted && def.audio) {
+    try {
+      const rec = await recordItemAudio({
+        ownerId: o.ownerId,
+        itemId: row.id,
+        plan: def.audio(built),
+        level,
+        scope: "bank",
+        route: usage.route,
+      });
+      cost += rec.costUsd;
+      const { data: cur } = await supabaseAdmin().from("items").select("validator_report").eq("id", row.id).single();
+      await supabaseAdmin()
+        .from("items")
+        .update({
+          status: "validated",
+          content: { ...(built.content as object), audio: rec.clips },
+          audio_paths: rec.clips.map((c) => c.path),
+          validator_report: {
+            ...((cur?.validator_report as object) ?? {}),
+            audio: { duration_sec: Math.round(rec.durationSec * 10) / 10, voices: rec.voices, cost_usd: rec.costUsd },
+            cost_usd: Math.round(cost * 1e6) / 1e6,
+            ms: Date.now() - t0,
+          },
+        })
+        .eq("id", row.id);
+    } catch (e) {
+      const msg = `audio failed: ${(e as Error).message}`;
+      await supabaseAdmin().from("items").update({ status: "rejected" }).eq("id", row.id);
+      return result("rejected", [...issues, msg], { itemId: row.id, level });
+    }
+  }
 
   return result(accepted ? "validated" : "rejected", issues, { itemId: row.id, level });
 }

@@ -6,6 +6,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { InstallHint } from "@/components/install-hint";
 import { BankPanel } from "@/components/bank-panel";
 import { LimitsCard } from "@/components/limits-card";
+import { useReplay } from "@/components/practice/listening-player";
+import { setReplayPref } from "@/lib/audio/client";
 import { useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -176,6 +178,7 @@ export default function SettingsPage() {
               <span className="text-sm">Theme</span>
               <ThemeToggle />
             </div>
+            <ReplayToggle />
             <InstallHint always />
             <button
               className={buttonClass.secondary}
@@ -201,5 +204,18 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
       <span className={ok ? "" : "text-muted"}>{label}</span>
       {!ok && <span className="text-xs text-muted">— not set</span>}
     </li>
+  );
+}
+
+function ReplayToggle() {
+  const replay = useReplay();
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>
+        Listening replay
+        <span className="block text-xs text-muted">Off = play once, like the real test</span>
+      </span>
+      <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={replay} onChange={(e) => setReplayPref(e.target.checked)} />
+    </label>
   );
 }

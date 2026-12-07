@@ -8,7 +8,7 @@ import { Icon } from "@/components/icons";
 import { PageHeader, Pill, SECTION_STYLE, buttonClass } from "@/components/ui";
 import { GenerateDialog } from "@/components/practice/generate-dialog";
 
-const PHASE_OF: Record<string, number> = { listening: 3, speaking: 4 };
+const PHASE_OF: Record<string, number> = { speaking: 4 };
 
 /** Practice hub: every section with its task types, bank stock, and on-demand generation. */
 export default function PracticePage() {

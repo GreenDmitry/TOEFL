@@ -5,14 +5,17 @@ import { useEffect, useState } from "react";
  * Progress for one on-demand generation. The server does the steps in one
  * request, so the stages are timed estimates (shown as such), not live events.
  */
-const STAGES = [
+const BASE = [
   { at: 0, label: "Writing the exercise" },
   { at: 10, label: "Checking format and duplicates" },
   { at: 22, label: "A second AI is solving it without the answers" },
   { at: 60, label: "Fixing a detail the reviewer flagged" },
-] as const;
+];
+const WITH_AUDIO = [...BASE.slice(0, 3), { at: 50, label: "Recording the voices" }, { at: 90, label: "Fixing a detail the reviewer flagged" }];
 
-export function GenerateProgress() {
+export function GenerateProgress({ audio = false }: { audio?: boolean }) {
+  const STAGES = audio ? WITH_AUDIO : BASE;
+  const expected = audio ? 110 : 70;
   const [t, setT] = useState(0);
   useEffect(() => {
     const start = Date.now();
@@ -37,9 +40,11 @@ export function GenerateProgress() {
         ))}
       </ol>
       <div className="h-1 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full bg-accent transition-all duration-500" style={{ width: `${Math.min(95, (t / 70) * 100)}%` }} />
+        <div className="h-full bg-accent transition-all duration-500" style={{ width: `${Math.min(95, (t / expected) * 100)}%` }} />
       </div>
-      <p className="tabular text-xs text-muted">{t} s · usually 15–90 s · stages are estimates</p>
+      <p className="tabular text-xs text-muted">
+        {t} s · usually {audio ? "30–150" : "15–90"} s · stages are estimates
+      </p>
     </div>
   );
 }

@@ -1,0 +1,74 @@
+{
+  "title": "A heater that will not turn off",
+  "context": "A student is talking to an employee at the campus housing office.",
+  "speakers": [
+    { "role": "Student", "name": "Maya" },
+    { "role": "Housing office employee", "name": "Tom" }
+  ],
+  "turns": [
+    { "speaker": 0, "text": "Hi, I'm in Hall B, room two-fourteen. The heater in my room won't turn off, and it's been running since last night." },
+    { "speaker": 1, "text": "I'm sorry to hear that. Have you tried the switch on the wall, next to the window?" },
+    { "speaker": 0, "text": "I have. It clicks, but nothing happens. Honestly, the room is so hot that I ended up studying in the lounge." },
+    { "speaker": 1, "text": "That sounds like the thermostat itself. Our maintenance team usually needs a day or two for repairs, but heating problems get priority." },
+    { "speaker": 0, "text": "So could someone come today? I have an exam tomorrow morning, and I really need to sleep." },
+    { "speaker": 1, "text": "I'll mark it as urgent. In the meantime, I can give you a key to one of the guest rooms on the first floor for tonight." },
+    { "speaker": 0, "text": "Oh, that would be great. Do I need to pay for it?" },
+    { "speaker": 1, "text": "Not when we can't fix a problem in your own room. Just return the key here by noon tomorrow." }
+  ],
+  "questions": [
+    {
+      "type": "main_idea",
+      "stem": "Why does the student go to the housing office?",
+      "quoted_word": "",
+      "options": [
+        "To report a heater that cannot be switched off",
+        "To ask for a quieter place to study",
+        "To change to a room on the first floor",
+        "To complain about the cost of repairs"
+      ],
+      "correct_index": 0,
+      "explanation": "She opens by saying the heater in her room won't turn off.",
+      "distractor_notes": [
+        "She mentions studying in the lounge only as a result of the heat.",
+        "The guest room is offered by the employee for one night; she did not come to move.",
+        "Repair costs are never mentioned."
+      ]
+    },
+    {
+      "type": "detail",
+      "stem": "What does the employee offer the student?",
+      "quoted_word": "",
+      "options": [
+        "A refund for one night's rent",
+        "A free guest room for one night",
+        "A portable heater",
+        "An extension on her exam"
+      ],
+      "correct_index": 1,
+      "explanation": "He offers a key to a guest room for tonight and says she does not need to pay.",
+      "distractor_notes": [
+        "No refund is offered; the room is simply free.",
+        "The problem is too much heat, not too little.",
+        "The housing office cannot change exams, and this is never mentioned."
+      ]
+    },
+    {
+      "type": "inference",
+      "stem": "What can be inferred about repairs to heating systems?",
+      "quoted_word": "",
+      "options": [
+        "They are usually done by the students themselves.",
+        "They are handled faster than many other repairs.",
+        "They always take two days to complete.",
+        "They are only done on weekends."
+      ],
+      "correct_index": 1,
+      "explanation": "Repairs usually take a day or two, 'but heating problems get priority', so they are dealt with sooner.",
+      "distractor_notes": [
+        "A maintenance team does the repairs.",
+        "'A day or two' is the usual time for other repairs; heating gets priority.",
+        "Weekends are not mentioned."
+      ]
+    }
+  ]
+}

@@ -88,6 +88,9 @@ export function topicPool(taskType: TaskType): readonly string[] {
     case "read_daily_life":
     case "write_email":
     case "build_a_sentence":
+    case "listen_choose_response":
+    case "listen_conversation":
+    case "listen_announcement":
       return DAILY_LIFE_TOPICS;
     default:
       return ACADEMIC_TOPICS;

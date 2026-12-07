@@ -1,0 +1,85 @@
+{
+  "title": "How bees find their way home",
+  "context": "Listen to part of a lecture in a biology class.",
+  "course": "Animal Behavior",
+  "paragraphs": [
+    "Today I want to look at a question that puzzled biologists for a long time: how does a honeybee, which may fly several kilometers to find flowers, manage to return to the exact same hive?",
+    "The first part of the answer is the sun. Bees use the sun's position as a compass. But the sun moves across the sky during the day, so a fixed angle would soon send a bee in the wrong direction. What experiments showed is that bees adjust for this movement. They seem to have an internal clock that tells them how far the sun has traveled since they left.",
+    "Now, you might ask: what happens on a cloudy day? It turns out bees can detect patterns of polarized light, which still reach them through gaps in the clouds. So even when we can't see the sun, a bee often can, in a sense.",
+    "And finally, close to home, bees switch strategies. Within the last few hundred meters they rely much more on landmarks, a particular tree, a fence, the shape of the hive entrance. Researchers who moved familiar objects near a hive found that returning bees searched in the wrong place, which tells us how much those landmarks matter at the end of the trip."
+  ],
+  "questions": [
+    {
+      "type": "main_idea",
+      "stem": "What is the lecture mainly about?",
+      "quoted_word": "",
+      "options": [
+        "The methods honeybees use to navigate back to their hive",
+        "The reasons honeybees fly long distances to find flowers",
+        "The way honeybees communicate the location of food",
+        "The effect of cloudy weather on honeybee populations"
+      ],
+      "correct_index": 0,
+      "explanation": "The professor explains three navigation strategies: the sun compass, polarized light and landmarks.",
+      "distractor_notes": [
+        "Long flights are mentioned only to set up the question.",
+        "Communication between bees is not discussed.",
+        "Cloudy weather is discussed only as a navigation problem."
+      ]
+    },
+    {
+      "type": "detail",
+      "stem": "Why do bees need an internal clock to use the sun as a compass?",
+      "quoted_word": "",
+      "options": [
+        "Because the sun's position changes during the day",
+        "Because flowers open only at certain times",
+        "Because they must return before dark",
+        "Because clouds often hide the sun"
+      ],
+      "correct_index": 0,
+      "explanation": "A fixed angle to the moving sun would mislead them, so they adjust for its movement using an internal clock.",
+      "distractor_notes": [
+        "Flower opening times are never mentioned.",
+        "Returning before dark is not part of the explanation.",
+        "Clouds are handled by polarized light, a separate strategy."
+      ]
+    },
+    {
+      "type": "inference",
+      "stem": "What can be inferred from the experiment in which objects near the hive were moved?",
+      "quoted_word": "",
+      "options": [
+        "Bees rely on landmarks mainly in the final part of the journey.",
+        "Bees can no longer use the sun when they are close to the hive.",
+        "Bees prefer hives that are surrounded by trees.",
+        "Bees learn new landmarks within a few minutes."
+      ],
+      "correct_index": 0,
+      "explanation": "Returning bees searched in the wrong place when nearby objects moved, showing how much landmarks matter at the end of the trip.",
+      "distractor_notes": [
+        "The professor says they rely 'much more' on landmarks, not that the sun stops working.",
+        "A tree is just one example of a landmark.",
+        "Learning speed is never discussed."
+      ]
+    },
+    {
+      "type": "speaker_purpose",
+      "stem": "Why does the professor say, 'even when we can't see the sun, a bee often can, in a sense'?",
+      "quoted_word": "",
+      "options": [
+        "To summarize what polarized light allows bees to do",
+        "To suggest that bees have better eyesight than people",
+        "To admit that the research on clouds is incomplete",
+        "To introduce the topic of landmarks"
+      ],
+      "correct_index": 0,
+      "explanation": "The remark sums up the point that polarized light gives bees sun information through gaps in clouds.",
+      "distractor_notes": [
+        "It is about detecting polarized light, not general eyesight.",
+        "No uncertainty about the research is expressed.",
+        "Landmarks are introduced in the next paragraph, with 'And finally'."
+      ]
+    }
+  ]
+}

@@ -22,6 +22,8 @@ import { CtwPlayer } from "./ctw-player";
 import { McqPlayer } from "./mcq-player";
 import { BasPlayer } from "./bas-player";
 import { WritingPlayer } from "./writing-player";
+import { ListeningPlayer, useReplay } from "./listening-player";
+import { setReplayPref } from "@/lib/audio/client";
 import type { PlayerProps, PlayerResult } from "./types";
 
 const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = {
@@ -31,6 +33,10 @@ const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = 
   build_a_sentence: BasPlayer,
   write_email: WritingPlayer,
   write_academic_discussion: WritingPlayer,
+  listen_choose_response: ListeningPlayer,
+  listen_conversation: ListeningPlayer,
+  listen_announcement: ListeningPlayer,
+  listen_academic_talk: ListeningPlayer,
 };
 
 const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
@@ -40,6 +46,10 @@ const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
   build_a_sentence: 10,
   write_email: 1,
   write_academic_discussion: 1,
+  listen_choose_response: 8,
+  listen_conversation: 2,
+  listen_announcement: 2,
+  listen_academic_talk: 1,
 };
 
 // Timing helpers live outside the component (event-handler use only).
@@ -56,6 +66,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const spec = TASK_SPECS[taskType];
   const Player = PLAYERS[taskType]!;
   const params = useSearchParams();
+  const replay = useReplay();
   const focus = params.get("focus");
   const fspec = focusSpec(focus);
   /** an item generated on demand from the practice hub: start with it right away */
@@ -302,8 +313,18 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           <span className="tabular">{unseenLeft}</span>
         </div>
       )}
+      {spec.section === "listening" && (
+        <label className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <span>
+            <span className="block">Practice replay</span>
+            <span className="text-xs text-muted">{replay ? "Replay allowed" : "Play once, like the test"}</span>
+          </span>
+          <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={replay} onChange={(e) => setReplayPref(e.target.checked)} />
+        </label>
+      )}
       <p className="hidden border-t border-border pt-3 text-xs text-muted lg:block">
         Shortcuts: <kbd>1–4</kbd> choose · <kbd>Enter</kbd> check / next
+        {spec.section === "listening" && <> · <kbd>Space</kbd> play{replay ? " / pause" : ""}</>}
       </p>
     </div>
   );
@@ -335,7 +356,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       {phase === "generating" && (
         <Card className="max-w-lg">
           <p className="mb-4 font-medium">Creating a new {fspec ? `${fspec.label.toLowerCase()} ` : ""}exercise for you…</p>
-          <GenerateProgress />
+          <GenerateProgress audio={spec.section === "listening" || spec.section === "speaking"} />
         </Card>
       )}
       {phase === "empty" && (
