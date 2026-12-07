@@ -19,7 +19,8 @@
     "owner:create": "node --env-file=.env.local scripts/create-owner.mjs",
     "dev:up": "bash scripts/dev-up.sh",
     "gen": "node --conditions=react-server --import tsx scripts/gen.ts",
-    "gen:ab": "node --conditions=react-server --import tsx scripts/ab-validator.ts"
+    "gen:ab": "node --conditions=react-server --import tsx scripts/ab-validator.ts",
+    "score:check": "node --conditions=react-server --import tsx scripts/score-consistency.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
