@@ -1,0 +1,22 @@
+{
+  "course": "Urban Studies",
+  "professor_name": "Dr. Okafor",
+  "professor_post": "This week we have been looking at how cities can reduce car traffic in their centers. Some cities charge drivers a fee to enter downtown areas, while others invest heavily in free public transport. Both approaches aim to change behavior, but they work in very different ways. Which approach do you think would be more effective in a city you know, and why?",
+  "students": [
+    {
+      "name": "Mia",
+      "post": "I think congestion fees work better. When London introduced its charge, traffic in the center dropped almost immediately, and the money was used to improve buses. People respond quickly to costs they can see every day. Free transport sounds attractive, but if the service is slow, many drivers will simply keep using their cars."
+    },
+    {
+      "name": "Daniel",
+      "post": "I disagree with Mia. A fee mainly punishes people who cannot afford it, while wealthy drivers keep driving. In my hometown, making buses free doubled the number of passengers within a year. If public transport is convenient and costs nothing, people will choose it without being forced."
+    }
+  ],
+  "expectations": [
+    "States a clear position on the professor's question",
+    "Adds a new reason or example rather than repeating Mia or Daniel",
+    "Engages briefly with at least one classmate's argument",
+    "Develops the idea with specific detail in 100+ words",
+    "Uses accurate, varied academic language and cohesive devices"
+  ]
+}

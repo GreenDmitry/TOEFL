@@ -5,10 +5,17 @@ import { Card, CardTitle, PageHeader, buttonClass } from "@/components/ui";
 import { InstallHint } from "@/components/install-hint";
 import { daysUntil, useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
+import { useEffect, useState } from "react";
+import { drillFor, weakSpots, type WeakSpot } from "@/lib/practice/history";
+import { categoryLabel } from "@/lib/practice/score";
 
 export default function DashboardPage() {
   const { profile, loading } = useProfile();
   const { usage } = useUsage();
+  const [weak, setWeak] = useState<WeakSpot[] | null>(null);
+  useEffect(() => {
+    weakSpots().then((w) => setWeak(w.slice(0, 5))).catch(() => setWeak([]));
+  }, []);
   const days = daysUntil(profile?.exam_date ?? null);
   const target = profile?.target_band ?? 5.5;
 
@@ -77,6 +84,27 @@ export default function DashboardPage() {
             );
           })}
         </ul>
+      </Card>
+
+      <Card className="mt-4">
+        <CardTitle hint={<Link href="/weak-spots" className="hover:underline">All weak spots →</Link>}>Top weak spots</CardTitle>
+        {!weak ? (
+          <div className="h-16 animate-pulse rounded bg-surface-2" />
+        ) : weak.length === 0 ? (
+          <p className="text-sm text-muted">No mistakes logged yet.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {weak.map((w) => (
+              <li key={w.category} className="flex items-center gap-3 py-2 text-sm">
+                <span className="flex-1">{categoryLabel(w.category)}</span>
+                <span className="tabular text-muted">{w.total}×</span>
+                <Link href={`/practice/${drillFor(w)}`} className="text-accent hover:underline">
+                  Practise
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <div className="mt-6 flex flex-wrap gap-3">

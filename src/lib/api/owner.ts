@@ -6,9 +6,15 @@ export type GuardDenial =
   | { status: 401; error: "unauthenticated" }
   | { status: 403; error: "forbidden" }
   | { status: 429; error: "rate_limited" }
-  | { status: 429; error: "budget_exceeded"; spentUsd: number; budgetUsd: number };
+  | { status: 429; error: "budget_exceeded"; scope?: string; spentUsd: number; budgetUsd: number };
 
-export function denialFromRpc(r: { allowed: boolean; reason?: string; spent_usd?: number; budget_usd?: number }):
+export function denialFromRpc(r: {
+  allowed: boolean;
+  reason?: string;
+  scope?: string;
+  spent_usd?: number;
+  budget_usd?: number;
+}):
   | GuardDenial
   | null {
   if (r.allowed) return null;
@@ -16,6 +22,7 @@ export function denialFromRpc(r: { allowed: boolean; reason?: string; spent_usd?
     return {
       status: 429,
       error: "budget_exceeded",
+      ...(r.scope ? { scope: r.scope } : {}),
       spentUsd: Number(r.spent_usd ?? 0),
       budgetUsd: Number(r.budget_usd ?? 0),
     };

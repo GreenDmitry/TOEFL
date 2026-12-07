@@ -6,6 +6,13 @@ export interface Usage {
   monthUsd: number;
   dailyBudgetUsd: number;
   remainingTodayUsd: number;
+  bankMonthUsd: number;
+  bankBudgetUsd: number;
+  remainingBankUsd: number;
+  maxDailyBudgetUsd: number;
+  maxBankBudgetUsd: number;
+  validatorMode: "primary" | "strong" | "both";
+  validatorModels: string[];
   timezone: string;
   byRoute: Record<string, number>;
   calls: number;
@@ -14,6 +21,7 @@ export interface Usage {
 export function useUsage() {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     fetch("/api/usage")
@@ -23,6 +31,6 @@ export function useUsage() {
     return () => {
       alive = false;
     };
-  }, []);
-  return { usage, error };
+  }, [tick]);
+  return { usage, error, reload: () => setTick((t) => t + 1) };
 }

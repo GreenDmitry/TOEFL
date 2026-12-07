@@ -63,6 +63,27 @@ test("daily budget cap blocks paid calls", async ({ request }) => {
   expect([200, 503]).toContain(ok.status());
 });
 
+test("in-app limits apply immediately and never exceed the env ceiling", async ({ request }) => {
+  const cookie = await sessionCookie(OWNER.email, OWNER.password);
+  const id = await ownerId();
+  const a = admin();
+  try {
+    // 0 pauses all paid calls of that kind
+    await a.from("profiles").update({ daily_budget_usd: 0 }).eq("id", id);
+    const paused = await request.post("/api/ai/ping", { headers: { cookie } });
+    expect(paused.status()).toBe(429);
+    expect(await paused.json()).toMatchObject({ error: "budget_exceeded", budgetUsd: 0 });
+
+    // a value above MAX_DAILY_BUDGET_USD (default 10) is clamped to the ceiling
+    await a.from("profiles").update({ daily_budget_usd: 1000, bank_budget_usd: 1000 }).eq("id", id);
+    const usage = await (await request.get("/api/usage", { headers: { cookie } })).json();
+    expect(usage.dailyBudgetUsd).toBe(10);
+    expect(usage.bankBudgetUsd).toBe(50);
+  } finally {
+    await a.from("profiles").update({ daily_budget_usd: null, bank_budget_usd: null }).eq("id", id);
+  }
+});
+
 test("rate limit returns 429 after the per-route limit", async ({ request }) => {
   const cookie = await sessionCookie(OWNER.email, OWNER.password);
   await admin().from("api_requests").delete().eq("route", "azure.token");

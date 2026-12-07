@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { Card, CardTitle, PageHeader, buttonClass, inputClass } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { InstallHint } from "@/components/install-hint";
+import { BankPanel } from "@/components/bank-panel";
+import { LimitsCard } from "@/components/limits-card";
 import { useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -23,7 +25,7 @@ interface Health {
 export default function SettingsPage() {
   const router = useRouter();
   const { profile, loading, save } = useProfile();
-  const { usage, error: usageError } = useUsage();
+  const { usage, error: usageError, reload: reloadUsage } = useUsage();
   const [health, setHealth] = useState<Health | null>(null);
   const [form, setForm] = useState({ exam_date: "", target_band: 5.5, feedback_lang: "en" as "en" | "ru" });
   const [status, setStatus] = useState<string | null>(null);
@@ -133,8 +135,15 @@ export default function SettingsPage() {
                 <span>This month</span>
                 <span className="tabular">${usage.monthUsd.toFixed(2)}</span>
               </div>
+              <div className="mt-3 flex justify-between text-sm">
+                <span>Item bank (this month)</span>
+                <span className="tabular">
+                  ${usage.bankMonthUsd.toFixed(2)} / ${usage.bankBudgetUsd.toFixed(2)}
+                </span>
+              </div>
               <p className="mt-3 text-xs text-muted">
-                Paid AI calls are refused once today&apos;s spend reaches the cap ({usage.calls} calls this month).
+                Practice and scoring stop at the daily cap; bank generation has its own monthly budget ({usage.calls}{" "}
+                calls this month).
               </p>
             </>
           )}
@@ -155,6 +164,10 @@ export default function SettingsPage() {
           )}
           <p className="mt-3 text-xs text-muted">Keys live only in server environment variables.</p>
         </Card>
+
+        <LimitsCard profile={profile} usage={usage} save={save} onSaved={reloadUsage} />
+
+        <BankPanel />
 
         <Card>
           <CardTitle>App</CardTitle>

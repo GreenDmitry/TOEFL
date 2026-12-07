@@ -36,6 +36,7 @@ test("non-owner account is refused even with valid credentials", async ({ page }
   await login(page, STRANGER.email, STRANGER.password);
   await expect(page).toHaveURL(/error=not_owner/);
   await expect(page.getByTestId("login-error")).toContainText("not allowed");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
 });
@@ -44,7 +45,7 @@ test("settings persist (profile row, RLS)", async ({ page }) => {
   await loginOk(page);
   await page.goto("/settings");
   await page.getByLabel("Exam date").fill("2027-02-15");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved")).toBeVisible();
   await page.goto("/");
   await expect(page.getByText(/days to go · 2027-02-15/)).toBeVisible();

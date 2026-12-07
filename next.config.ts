@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // Versioned prompt files are read at runtime by the item pipeline.
+  outputFileTracingIncludes: {
+    "/api/**": ["./prompts/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

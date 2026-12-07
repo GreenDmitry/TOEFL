@@ -1,0 +1,56 @@
+{
+  "genre": "notice",
+  "title": "Library Study Rooms: New Booking Rules",
+  "text": "Starting Monday, March 3, all group study rooms on the second floor must be booked online through the library portal. Walk-in use will no longer be permitted.\n\nEach booking may last up to two hours, and students may hold a maximum of two bookings per week. Rooms not claimed within 15 minutes of the start time will be released to the waiting list.\n\nPlease note that the quiet rooms on the third floor remain first come, first served. Questions? Ask at the main service desk.",
+  "questions": [
+    {
+      "type": "main_idea",
+      "stem": "What is the main purpose of the notice?",
+      "quoted_word": "",
+      "options": [
+        "To explain a change in how study rooms are reserved",
+        "To announce that new study rooms have opened",
+        "To remind students to stay quiet on the third floor",
+        "To advertise the features of the library portal"
+      ],
+      "correct_index": 0,
+      "explanation": "The notice is about a new rule: second-floor rooms 'must be booked online' and walk-in use ends.",
+      "distractor_notes": [
+        "No new rooms are mentioned; existing rooms get new rules.",
+        "The third floor is mentioned only as an exception to the new rules.",
+        "The portal is only the method of booking, not the topic."
+      ]
+    },
+    {
+      "type": "inference",
+      "stem": "What will most likely happen if a student arrives 20 minutes after a booking starts?",
+      "quoted_word": "",
+      "options": [
+        "The booking will be extended by 20 minutes.",
+        "The room may already have been given to someone else.",
+        "The student will have to pay a late fee.",
+        "The student will be moved to a third-floor quiet room."
+      ],
+      "correct_index": 1,
+      "explanation": "Rooms 'not claimed within 15 minutes' are 'released to the waiting list', so after 20 minutes the room may be gone.",
+      "distractor_notes": [
+        "Nothing suggests bookings are extended for late arrivals.",
+        "No fees are mentioned anywhere in the notice.",
+        "Quiet rooms are first come, first served; nobody is moved there."
+      ]
+    },
+    {
+      "type": "detail",
+      "stem": "According to the notice, how long can a single booking last?",
+      "quoted_word": "",
+      "options": ["Up to one hour", "Up to 15 minutes", "Up to two hours", "Until the library closes"],
+      "correct_index": 2,
+      "explanation": "'Each booking may last up to two hours.'",
+      "distractor_notes": [
+        "One hour is not mentioned as a limit.",
+        "15 minutes is the time allowed to claim a room, not the booking length.",
+        "The notice sets a two-hour limit, so bookings cannot last until closing."
+      ]
+    }
+  ]
+}

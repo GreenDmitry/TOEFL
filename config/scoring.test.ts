@@ -123,6 +123,16 @@ describe("pricing", () => {
   it("prices audio minutes", () => {
     expect(computeCostUsd({ model: "whisper-1", audioSeconds: 120 })).toBeCloseTo(0.012, 6);
   });
+  it("prices verified models incl. cache and reasoning output", () => {
+    // 10k input (2k cached, 1k cache-write) + 3k output on astra
+    const c = computeCostUsd({ model: "gpt-6.2-astra", inputTokens: 10_000, cachedInputTokens: 2_000, cacheWriteTokens: 1_000, outputTokens: 3_000 });
+    expect(c).toBeCloseTo((7_000 * 8 + 2_000 * 0.4 + 1_000 * 10 + 3_000 * 40) / 1e6, 6);
+  });
+  it("applies the flex discount", () => {
+    const std = computeCostUsd({ model: "gpt-6.1-terra", inputTokens: 1_000_000 });
+    expect(computeCostUsd({ model: "gpt-6.1-terra", inputTokens: 1_000_000, serviceTier: "flex" })).toBe(std / 2);
+    expect(std).toBe(1);
+  });
   it("honours MODEL_PRICES_JSON overrides", () => {
     process.env.MODEL_PRICES_JSON = JSON.stringify({ x: { inputPer1M: 1, outputPer1M: 2 } });
     expect(computeCostUsd({ model: "x", inputTokens: 500_000, outputTokens: 500_000 })).toBe(1.5);

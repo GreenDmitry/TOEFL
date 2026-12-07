@@ -1,0 +1,8 @@
+{
+  "speaker_a": "Classmate",
+  "context_line": "Do you know when the lab report is due?",
+  "answer": "I'm not sure when the professor wants us to submit it.",
+  "chunks": ["I'm not sure", "when", "the professor", "wants us", "to submit", "it"],
+  "distractor": "does",
+  "focus": "Indirect question word order: no auxiliary 'does' and no inversion after 'when'."
+}
