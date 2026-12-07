@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isOwnerEmail } from "@/lib/api/owner";
+import { cleanEnv } from "@/lib/env-clean";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/public-env";
 
 /**
  * Runs before every page/API request (static assets excluded by the matcher):
@@ -14,8 +16,8 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
@@ -32,7 +34,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const signedIn = Boolean(claims?.sub);
-  const owner = signedIn && isOwnerEmail(claims?.email as string | undefined, process.env.OWNER_EMAIL);
+  const owner = signedIn && isOwnerEmail(claims?.email as string | undefined, cleanEnv(process.env.OWNER_EMAIL));
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/api/")) {

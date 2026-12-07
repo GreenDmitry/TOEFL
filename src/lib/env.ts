@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { cleanEnv } from "./env-clean";
 
 /**
  * Server-only environment. Never import this from a Client Component.
@@ -33,10 +34,14 @@ let cached: ServerEnv | null = null;
 
 export function serverEnv(): ServerEnv {
   if (cached) return cached;
-  const parsed = ServerEnv.safeParse(process.env);
+  const raw = Object.fromEntries(Object.keys(ServerEnv.shape).map((k) => [k, cleanEnv(process.env[k])]));
+  const parsed = ServerEnv.safeParse(raw);
   if (!parsed.success) {
-    const fields = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
-    throw new Error(`Invalid server environment: ${fields}`);
+    // Names + reasons only — never echo values (they may be secrets).
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".")} (${raw[String(i.path[0])] === undefined ? "missing" : i.message})`)
+      .join(", ");
+    throw new Error(`Invalid server environment: ${issues}`);
   }
   cached = parsed.data;
   return cached;

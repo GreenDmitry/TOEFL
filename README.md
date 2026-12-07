@@ -38,8 +38,10 @@ npm run build && npm run e2e   # Playwright: desktop + iPhone viewport (Chromium
 
 ## Deploy (Supabase cloud + Vercel)
 
-1. **Supabase**: create a project → `npx supabase link --project-ref <ref>` → `npx supabase db push`.
-   In *Authentication → Providers → Email*: keep email+password on, **turn off "Allow new users to sign up"**.
+1. **Supabase**: create a project. Under *Data access*: keep **Enable Data API** on, tick **Enable RLS on new tables automatically**;
+   "Grant API access to new tables automatically" can stay off (`20261207000001_explicit_grants.sql` grants exactly what is needed).
+   Apply the migrations **in filename order** (`npx supabase link --project-ref <ref> && npx supabase db push`, or paste each
+   file into the SQL Editor). In *Authentication → Providers → Email*: keep email+password on, **turn off "Allow new users to sign up"**.
    Set *Site URL* to your Vercel URL.
 2. Create the owner: `node --env-file=.env.production scripts/create-owner.mjs` with `OWNER_PASSWORD` set.
 3. **Vercel**: import the repo; add every variable from `.env.example` (keys only in Vercel env, never in code).
