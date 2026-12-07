@@ -11,13 +11,14 @@ export interface AttemptRow {
   status: string;
   started_at: string;
   finished_at: string | null;
-  meta: { task_type?: TaskType; level?: string; items?: number; correct?: number; total?: number; band?: number };
+  meta: { task_type?: TaskType; level?: string; items?: number; correct?: number; total?: number; band?: number; focus?: string; retake_of?: string };
+  progress?: { current_item_id?: string | null; index?: number; count?: number };
 }
 
 export async function listAttempts(limit = 100): Promise<AttemptRow[]> {
   const { data, error } = await supabaseBrowser()
     .from("attempts")
-    .select("id, mode, section, status, started_at, finished_at, meta")
+    .select("id, mode, section, status, started_at, finished_at, meta, progress")
     .order("started_at", { ascending: false })
     .limit(limit);
   if (error) throw error;

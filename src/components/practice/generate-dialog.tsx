@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { CEFR_LEVELS, SECTION_SPECS, TASK_SPECS, type CefrLevel, type Section, type TaskType } from "@config/exam";
 import { focusTaskType } from "@config/focus";
 import { PHASE2_TASK_TYPES } from "@/lib/bank/tasks";
-import { generateOnDemand } from "@/lib/practice/client";
+import { useJobs } from "../jobs/jobs-provider";
 import { weakSpots } from "@/lib/practice/history";
 import { buttonClass, inputClass } from "../ui";
 import { GenerateProgress } from "./generate-progress";
@@ -37,6 +37,12 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
   const [type, setType] = useState<TaskType | "auto">("auto");
   const [level, setLevel] = useState<CefrLevel>("C1");
   const [topic, setTopic] = useState("");
+  const [count, setCount] = useState(1);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const jobs = useJobs();
+  const batch = jobs.batch(batchId);
+  const firstDone = batch.find((j) => j.status === "done" && j.itemId);
+  const allFailed = batch.length > 0 && batch.every((j) => j.status === "failed");
   const [state, setState] = useState<"form" | "running" | "failed">("form");
   const [message, setMessage] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -44,10 +50,23 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
 
   useEffect(() => {
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && state !== "running" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, state]);
+
+  // open the session as soon as the first exercise of the batch is ready
+  useEffect(() => {
+    if (!firstDone || !batchId) return;
+    router.push(`/practice/${firstDone.taskType}?item=${firstDone.itemId}&batch=${batchId}&n=${batch.length}`);
+  }, [firstDone, batchId, batch.length, router]);
+  useEffect(() => {
+    if (!allFailed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- surface the failure from the background jobs
+    setMessage(batch[0]?.message ?? "Generation failed.");
+    setState("failed");
+    setBatchId(null);
+  }, [allFailed, batch]);
 
   const run = async () => {
     setState("running");
@@ -61,17 +80,12 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
       t = type;
       setChosen(TASK_SPECS[t].label);
     }
-    const r = await generateOnDemand({ taskType: t, level, topic });
-    if (!r.ok) {
-      setMessage(r.message);
-      setState("failed");
-      return;
-    }
-    router.push(`/practice/${t}?item=${r.itemId}`);
+    // runs in the background: the user may close this dialog or change pages
+    setBatchId(jobs.enqueue({ taskType: t, level, topic }, count));
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center" onClick={() => state !== "running" && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -86,8 +100,19 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
 
         {state === "running" ? (
           <div className="space-y-4">
-            {chosen && <p className="text-sm">{chosen}</p>}
+            {chosen && (
+              <p className="text-sm">
+                {chosen}
+                {count > 1 ? ` · ${count} exercises (the first opens as soon as it's ready)` : ""}
+              </p>
+            )}
             <GenerateProgress audio={section === "listening" || section === "speaking"} />
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+              <span>You can leave this page — generation continues and you&apos;ll get a notification.</span>
+              <button className={buttonClass.ghost} onClick={onClose}>
+                Hide
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid gap-4">
@@ -119,6 +144,16 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
               </div>
             </div>
             <label className="grid gap-1.5 text-sm">
+              How many exercises
+              <select className={inputClass} value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm">
               <span>
                 Topic <span className="text-muted">(optional)</span>
               </span>
@@ -132,7 +167,9 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
               />
             </label>
             {message && <p className="rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">{message}</p>}
-            <p className="text-xs text-muted">Checked by a second AI before you see it · about 15–90 s · charged to the item-bank budget</p>
+            <p className="text-xs text-muted">
+              Checked by a second AI before you see it · about 15–90 s each, 2 at a time · charged to the item-bank budget
+            </p>
             <div className="flex gap-3">
               <button className={`${buttonClass.primary} flex-1`} onClick={run}>
                 {state === "failed" ? "Try again" : "Generate"}

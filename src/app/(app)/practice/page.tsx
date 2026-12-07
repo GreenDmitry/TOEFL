@@ -7,6 +7,7 @@ import { fetchStock } from "@/lib/practice/client";
 import { Icon } from "@/components/icons";
 import { PageHeader, Pill, SECTION_STYLE, buttonClass } from "@/components/ui";
 import { GenerateDialog } from "@/components/practice/generate-dialog";
+import { PausedBanner } from "@/components/practice/paused-banner";
 
 const PHASE_OF: Record<string, number> = { speaking: 4 };
 
@@ -21,6 +22,7 @@ export default function PracticePage() {
   return (
     <>
       <PageHeader title="Practice" subtitle="Untimed drills with feedback after every item — or generate a fresh exercise on demand" />
+      <PausedBanner />
       <div className="grid gap-5 xl:grid-cols-2">
         {SECTION_ORDER.map((section) => {
           const st = SECTION_STYLE[section];

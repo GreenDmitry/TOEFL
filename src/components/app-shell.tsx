@@ -99,6 +99,7 @@ export function PhaseBadge({ phase }: { phase: number }) {
 
 /** Two-column layout for test screens: content + side panel (timer/navigation) on desktop. */
 export function SplitLayout({ children, side }: { children: ReactNode; side: ReactNode }) {
+  if (!side) return <div className="min-w-0">{children}</div>;
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_264px]">
       <div className="min-w-0">{children}</div>
