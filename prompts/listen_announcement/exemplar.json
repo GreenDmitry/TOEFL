@@ -1,0 +1,60 @@
+{
+  "title": "Change to the field trip",
+  "context": "Listen to an announcement at the start of a geology class.",
+  "speaker_role": "Professor",
+  "paragraphs": [
+    "Before we start today, a quick update about Saturday's field trip to the river canyon. The bus company has changed our departure time, so we'll now be leaving at seven thirty instead of eight. Please be at the north parking lot by seven fifteen, because the driver can't wait for late arrivals.",
+    "Also, the weather forecast is calling for rain in the afternoon. Bring a waterproof jacket and shoes with a good grip; the trail near the waterfall gets slippery. If the rain is heavy, we'll skip the waterfall and spend more time at the rock layers by the bridge, which is the part you'll need for your report anyway."
+  ],
+  "questions": [
+    {
+      "type": "main_idea",
+      "stem": "What is the main purpose of the announcement?",
+      "quoted_word": "",
+      "options": [
+        "To give updated information about a field trip",
+        "To cancel a field trip because of bad weather",
+        "To explain how to write a field trip report",
+        "To ask students to choose a new destination"
+      ],
+      "correct_index": 0,
+      "explanation": "The professor gives a new departure time and advice about weather and equipment.",
+      "distractor_notes": [
+        "The trip is not cancelled; only the waterfall may be skipped.",
+        "The report is mentioned only briefly.",
+        "The destination stays the same."
+      ]
+    },
+    {
+      "type": "detail",
+      "stem": "When should students arrive at the parking lot?",
+      "quoted_word": "",
+      "options": ["At seven o'clock", "At seven fifteen", "At seven thirty", "At eight o'clock"],
+      "correct_index": 1,
+      "explanation": "'Please be at the north parking lot by seven fifteen.'",
+      "distractor_notes": [
+        "Seven o'clock is never mentioned.",
+        "Seven thirty is the new departure time, not the arrival time.",
+        "Eight was the original departure time."
+      ]
+    },
+    {
+      "type": "inference",
+      "stem": "What does the professor imply about the rock layers by the bridge?",
+      "quoted_word": "",
+      "options": [
+        "They are more important for the assignment than the waterfall.",
+        "They are too dangerous to visit in the rain.",
+        "They will be visited only if the weather is good.",
+        "They are located near the north parking lot."
+      ],
+      "correct_index": 0,
+      "explanation": "The rock layers are 'the part you'll need for your report anyway', so skipping the waterfall costs little.",
+      "distractor_notes": [
+        "The waterfall trail, not the bridge area, gets slippery.",
+        "They are the fallback plan if it rains heavily.",
+        "Their location relative to the parking lot is not mentioned."
+      ]
+    }
+  ]
+}

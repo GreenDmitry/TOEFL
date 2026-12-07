@@ -54,7 +54,7 @@ export const McqBlind = z.object({
     )
     .describe("One entry per question, in order"),
 });
-type McqBlind = z.infer<typeof McqBlind>;
+export type McqBlind = z.infer<typeof McqBlind>;
 
 interface McqGenBase {
   title: string;
@@ -123,26 +123,7 @@ export function mcqTask<G extends McqGenBase>(genSchema: z.ZodType<G>, rules: Mc
     },
 
     build(g, seed) {
-      const questions: McqContent["questions"] = [];
-      const answers: number[] = [];
-      const expl: McqExplanation["questions"] = [];
-      g.questions.forEach((x, id) => {
-        // Shuffle options so the key position carries no bias.
-        const order = shuffle([0, 1, 2, 3], seed + id * 7919 + hashString(x.stem));
-        const wrongNotes = new Map<number, string>();
-        let w = 0;
-        x.options.forEach((_, j) => {
-          if (j !== x.correct_index) wrongNotes.set(j, x.distractor_notes[w++] ?? "");
-        });
-        questions.push({ id, type: x.type, stem: x.stem, quoted_word: x.quoted_word, options: order.map((j) => x.options[j]) });
-        answers.push(order.indexOf(x.correct_index));
-        expl.push({
-          id,
-          why_correct: x.explanation,
-          // aligned with the shuffled options; "" for the correct one
-          why_wrong: order.map((j) => (j === x.correct_index ? "" : (wrongNotes.get(j) ?? ""))),
-        });
-      });
+      const { questions, answers, expl } = buildQuestions(g.questions, seed);
       const content: McqContent = { title: g.title, genre: rules.genreOf?.(g), text: g.text, questions };
       return {
         content,
@@ -166,21 +147,75 @@ export function mcqTask<G extends McqGenBase>(genSchema: z.ZodType<G>, rules: Mc
       };
     },
 
-    compareBlind(built, blind) {
-      const key = (built.answer_key as McqKey).answers;
-      const issues: string[] = [];
-      if (blind.answers.length !== key.length) issues.push(`validator answered ${blind.answers.length} of ${key.length} questions`);
-      key.forEach((k, i) => {
-        const a = blind.answers[i];
-        if (!a) return;
-        if (a.chosen_index !== k) issues.push(`Q${i + 1}: key ${k}, blind solver chose ${a.chosen_index}`);
-        else if (a.second_defensible_index >= 0 && a.second_defensible_index !== k)
-          issues.push(`Q${i + 1}: option ${a.second_defensible_index} is also defensible`);
-        if (a.confidence === "unsure") issues.push(`Q${i + 1}: blind solver unsure`);
-      });
-      return { match: issues.length === 0, issues };
-    },
+    compareBlind: (built, blind) => compareMcqBlind((built.answer_key as McqKey).answers, blind),
   };
+}
+
+export interface McqQuestionInput {
+  type: string;
+  stem: string;
+  quoted_word: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+  distractor_notes: string[];
+}
+
+/** Shuffles options (key position carries no bias) and aligns explanations. Shared by reading and listening. */
+export function buildQuestions(qs: McqQuestionInput[], seed: number) {
+  const questions: McqContent["questions"] = [];
+  const answers: number[] = [];
+  const expl: McqExplanation["questions"] = [];
+  qs.forEach((x, id) => {
+    const order = shuffle([0, 1, 2, 3], seed + id * 7919 + hashString(x.stem));
+    const wrongNotes = new Map<number, string>();
+    let w = 0;
+    x.options.forEach((_, j) => {
+      if (j !== x.correct_index) wrongNotes.set(j, x.distractor_notes[w++] ?? "");
+    });
+    questions.push({ id, type: x.type, stem: x.stem, quoted_word: x.quoted_word, options: order.map((j) => x.options[j]) });
+    answers.push(order.indexOf(x.correct_index));
+    expl.push({
+      id,
+      why_correct: x.explanation,
+      why_wrong: order.map((j) => (j === x.correct_index ? "" : (wrongNotes.get(j) ?? ""))),
+    });
+  });
+  return { questions, answers, expl };
+}
+
+/** Option-level checks shared by reading and listening MCQs. */
+export function mcqOptionIssues(qs: McqQuestionInput[]): string[] {
+  const issues: string[] = [];
+  qs.forEach((x, i) => {
+    const n = i + 1;
+    if (x.options.length !== 4) issues.push(`Q${n} has ${x.options.length} options (expected 4)`);
+    if (x.correct_index < 0 || x.correct_index > 3) issues.push(`Q${n} correct_index out of range`);
+    const norm = x.options.map(normalise);
+    if (new Set(norm).size !== norm.length) issues.push(`Q${n} has duplicate options`);
+    if (x.options.some((o) => BANNED_OPTIONS.test(o.trim()))) issues.push(`Q${n} uses an "all/none of the above" option`);
+    if (x.distractor_notes.length !== 3) issues.push(`Q${n} needs 3 distractor notes`);
+    const lens = x.options.map((o) => o.length);
+    const correctLen = lens[x.correct_index] ?? 0;
+    const others = lens.filter((_, j) => j !== x.correct_index);
+    if (others.length && correctLen > 1.8 * Math.max(...others) && correctLen > 40)
+      issues.push(`Q${n} correct option is much longer than the distractors (length cue)`);
+  });
+  return issues;
+}
+
+export function compareMcqBlind(key: number[], blind: McqBlind) {
+  const issues: string[] = [];
+  if (blind.answers.length !== key.length) issues.push(`validator answered ${blind.answers.length} of ${key.length} questions`);
+  key.forEach((k, i) => {
+    const a = blind.answers[i];
+    if (!a) return;
+    if (a.chosen_index !== k) issues.push(`Q${i + 1}: key ${k}, blind solver chose ${a.chosen_index}`);
+    else if (a.second_defensible_index >= 0 && a.second_defensible_index !== k)
+      issues.push(`Q${i + 1}: option ${a.second_defensible_index} is also defensible`);
+    if (a.confidence === "unsure") issues.push(`Q${i + 1}: blind solver unsure`);
+  });
+  return { match: issues.length === 0, issues };
 }
 
 // ------------------------------------------------------------ Read in Daily Life

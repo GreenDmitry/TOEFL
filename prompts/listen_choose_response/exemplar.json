@@ -1,0 +1,19 @@
+{
+  "speaker_role": "Classmate",
+  "context": "Two classmates are leaving the library.",
+  "line": "I can't believe the printer's out of order again, and my essay's due in an hour.",
+  "options": [
+    "There's another printer at the student center. Want to come with me?",
+    "Yes, but wasn't the essay actually due at the end of last week?",
+    "I'm really glad they finally managed to fix that printer.",
+    "An hour should be plenty of time to read the whole thing."
+  ],
+  "correct_index": 0,
+  "function": "complaint",
+  "explanation": "The classmate is complaining about a problem with urgent printing; offering a nearby alternative printer is the helpful, natural reply.",
+  "distractor_notes": [
+    "Contradicts the speaker: the essay is due in an hour, not last week.",
+    "Misunderstands the situation: the printer is broken, not fixed.",
+    "Confuses printing the essay with reading it."
+  ]
+}

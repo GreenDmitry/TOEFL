@@ -44,4 +44,13 @@ export interface TaskDefinition<G = unknown, B = unknown> {
   blindView(built: BuiltItem): unknown;
   /** Compares blind answers with the key. */
   compareBlind(built: BuiltItem, blind: B): BlindComparison;
+  /** Listening/Speaking: what to record with TTS after validation. */
+  audio?: (built: BuiltItem) => AudioPlan;
+}
+
+export interface AudioPlan {
+  /** one entry per speaker; role drives voice casting and speaking style */
+  speakers: { role: string; kind: "student" | "staff" | "professor" | "announcer" | "interviewer" | "narrator" }[];
+  /** recorded in order; each becomes one clip */
+  segments: { speaker: number; text: string; pauseAfterSec: number }[];
 }
