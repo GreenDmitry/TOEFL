@@ -16,7 +16,8 @@
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
     "db:test": "node scripts/test-rls.mjs",
-    "owner:create": "node --env-file=.env.local scripts/create-owner.mjs"
+    "owner:create": "node --env-file=.env.local scripts/create-owner.mjs",
+    "dev:up": "bash scripts/dev-up.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -44,6 +45,7 @@
     "sharp": "^0.35.6",
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

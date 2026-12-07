@@ -3,10 +3,9 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
 import { supabaseServer } from "@/lib/supabase/server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
-import { startOfDayInTz } from "@/lib/time";
-import { computeCostUsd, type UsageInput } from "@config/pricing";
-import { denialFromRpc, isOwnerEmail, type GuardDenial } from "./owner";
+import type { UsageInput } from "@config/pricing";
+import { checkBudget, recordUsage, type BudgetScope } from "@/lib/ai/budget";
+import { isOwnerEmail, type GuardDenial } from "./owner";
 
 export interface GuardOptions {
   /** Stable route id used for rate limiting and usage_log. */
@@ -14,15 +13,18 @@ export interface GuardOptions {
   /** Requests per window (default: 60/min for free routes, 20/min for paid). */
   rateLimit?: { limit: number; windowSec: number };
   /**
-   * Paid route: checked against DAILY_BUDGET_USD before the handler runs.
+   * Paid route: checked against the scope's cap before the handler runs
+   * (daily → DAILY_BUDGET_USD per day, bank → BANK_BUDGET_USD per month).
    * `estimateUsd` is the worst-case cost of one call, so a call that would
    * cross the cap is refused up front.
    */
-  paid?: { estimateUsd: number };
+  paid?: { estimateUsd: number; scope?: BudgetScope };
 }
 
 export interface GuardContext {
   user: User;
+  /** Budget scope of this route (daily unless the route says otherwise). */
+  scope: BudgetScope;
   /** Record a paid call in usage_log; returns the computed cost. */
   recordUsage: (u: UsageInput & { route?: string }) => Promise<number>;
 }
@@ -73,41 +75,20 @@ function guardedInner(opts: GuardOptions, handler: Handler) {
 
     // 3. Rate limit + budget, atomically in Postgres.
     const rl = opts.rateLimit ?? (opts.paid ? { limit: 20, windowSec: 60 } : { limit: 60, windowSec: 60 });
-    const { data, error } = await supabaseAdmin().rpc("api_guard", {
-      p_owner: user.id,
-      p_route: opts.route,
-      p_limit: rl.limit,
-      p_window_seconds: rl.windowSec,
-      p_budget_usd: opts.paid ? env.DAILY_BUDGET_USD : null,
-      p_estimate_usd: opts.paid?.estimateUsd ?? 0,
-      p_day_start: startOfDayInTz(env.BUDGET_TIMEZONE).toISOString(),
+    const scope: BudgetScope = opts.paid?.scope ?? "daily";
+    const denial = await checkBudget({
+      ownerId: user.id,
+      route: opts.route,
+      scope: opts.paid ? scope : null,
+      estimateUsd: opts.paid?.estimateUsd,
+      rateLimit: rl,
     });
-    if (error) {
-      console.error("api_guard failed", error);
-      // Fail closed: no guard, no paid call.
-      return NextResponse.json({ error: "guard_unavailable" }, { status: 503 });
-    }
-    const denial = denialFromRpc(data);
-    if (denial) return deny(denial);
+    if (denial) return NextResponse.json(denial, { status: denial.status });
 
     const ctx: GuardContext = {
       user,
-      recordUsage: async (u) => {
-        const cost = computeCostUsd(u);
-        const { error: insErr } = await supabaseAdmin()
-          .from("usage_log")
-          .insert({
-            owner_id: user.id,
-            route: u.route ?? opts.route,
-            model: u.model ?? null,
-            input_tokens: u.inputTokens ?? 0,
-            output_tokens: u.outputTokens ?? 0,
-            audio_seconds: u.audioSeconds ?? 0,
-            cost_usd: cost,
-          });
-        if (insErr) console.error("usage_log insert failed", insErr);
-        return cost;
-      },
+      scope,
+      recordUsage: (u) => recordUsage({ ...u, ownerId: user.id, route: u.route ?? opts.route, scope }),
     };
 
     try {

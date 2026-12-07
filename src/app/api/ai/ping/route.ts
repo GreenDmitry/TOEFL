@@ -23,6 +23,7 @@ export const POST = guarded({ route: "ai.ping", paid: { estimateUsd: 0.01 } }, a
     inputTokens: r.usage?.input_tokens,
     cachedInputTokens: r.usage?.input_tokens_details?.cached_tokens,
     outputTokens: r.usage?.output_tokens,
+    serviceTier: r.service_tier,
   });
   return NextResponse.json({ text: r.output_text, model, costUsd: cost });
 });

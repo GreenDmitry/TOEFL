@@ -23,6 +23,8 @@ const ServerEnv = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OWNER_EMAIL: z.email().transform((e) => e.toLowerCase()),
   DAILY_BUDGET_USD: z.coerce.number().positive().default(3),
+  /** Monthly cap for item-bank generation + validation (separate from practice). */
+  BANK_BUDGET_USD: z.coerce.number().positive().default(15),
   /** IANA zone that defines "today" for the budget cap. An invalid zone falls back to UTC (logged). */
   BUDGET_TIMEZONE: z
     .string()
@@ -40,6 +42,9 @@ const ServerEnv = z.object({
   OPENAI_MODEL_STT: optional,
   OPENAI_MODEL_REALTIME: optional,
   OPENAI_MODEL_AUDIO_EVAL: optional,
+  OPENAI_MODEL_EMBED: z.string().default("text-embedding-3-small"),
+  /** OpenAI processing tier for item generation: flex (50 % cheaper, slower) or default. */
+  OPENAI_GENERATE_TIER: z.enum(["flex", "default"]).default("flex"),
   AZURE_SPEECH_KEY: optional,
   AZURE_SPEECH_REGION: optional,
 });
@@ -78,6 +83,7 @@ export function configStatus() {
     },
     azure: Boolean(e.AZURE_SPEECH_KEY && e.AZURE_SPEECH_REGION),
     dailyBudgetUsd: e.DAILY_BUDGET_USD,
+    bankBudgetUsd: e.BANK_BUDGET_USD,
     budgetTimezone: e.BUDGET_TIMEZONE,
   };
 }
