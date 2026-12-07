@@ -45,7 +45,9 @@ const ServerEnv = z.object({
   OPENAI_MODEL_SCORE: optional,
   /** Primary (cheaper) item validator; OPENAI_MODEL_SCORE is the "strong" one. */
   OPENAI_MODEL_VALIDATE: z.string().default("gpt-6.2-sol"),
-  /** Optional stronger generator for C2 items (defaults to OPENAI_MODEL_GENERATE). */
+  /** Generator for multiple-choice reading (needs strong distractors). */
+  OPENAI_MODEL_GENERATE_STRONG: optional,
+  /** Generator for C2 items. */
   OPENAI_MODEL_GENERATE_C2: optional,
   OPENAI_MODEL_TTS: optional,
   OPENAI_MODEL_STT: optional,

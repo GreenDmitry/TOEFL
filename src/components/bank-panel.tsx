@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CEFR_LEVELS, type CefrLevel, type TaskType } from "@config/exam";
 import { Card, CardTitle, buttonClass } from "./ui";
@@ -25,7 +26,7 @@ interface Result {
   issues: string[];
 }
 
-const CONCURRENCY = 2;
+const CONCURRENCY = 4;
 const ATTEMPTS_PER_MISSING = 3;
 
 /**
@@ -207,6 +208,9 @@ export function BankPanel() {
                 {totalMissing === 0 ? "Bank is full" : `Fill all (${totalMissing} missing)`}
               </button>
             )}
+            <Link href="/bank" className={buttonClass.ghost}>
+              Review items
+            </Link>
             {(running || spent > 0) && (
               <span className="tabular text-sm text-muted">
                 {running ? "Generating… " : ""}${spent.toFixed(2)} spent this session

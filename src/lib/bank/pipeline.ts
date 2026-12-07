@@ -10,6 +10,7 @@ import { loadExemplar, loadPrompt, versionTag } from "./prompts";
 import { taskDef } from "./tasks";
 import { normalise } from "./text";
 import { effectiveSettings } from "@/lib/settings";
+import { pickGenerator } from "./models";
 import { CEFR_ESTIMATES, LEVEL_BASE, type BuiltItem } from "./types";
 
 export const DUPLICATE_SIMILARITY = 0.9;
@@ -152,7 +153,12 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   if (!env.OPENAI_MODEL_GENERATE || !env.OPENAI_MODEL_SCORE)
     throw new Error("OPENAI_MODEL_GENERATE and OPENAI_MODEL_SCORE must be set");
   const genModel =
-    o.generateModel ?? (o.level === "C2" && env.OPENAI_MODEL_GENERATE_C2 ? env.OPENAI_MODEL_GENERATE_C2 : env.OPENAI_MODEL_GENERATE);
+    o.generateModel ??
+    pickGenerator(o.taskType, o.level, {
+      generate: env.OPENAI_MODEL_GENERATE,
+      strong: env.OPENAI_MODEL_GENERATE_STRONG,
+      c2: env.OPENAI_MODEL_GENERATE_C2,
+    });
 
   const ctx = await pickTopicAndRecent(o.ownerId, o.taskType);
   const topic = o.topic ?? ctx.topic;

@@ -3,7 +3,7 @@
 Single-owner prep app for the **new TOEFL iBT format (since 21 Jan 2026)**, 1–6 band scale.
 Next.js 16 (App Router, Cache Components) · Tailwind 4 · Supabase · OpenAI · Azure Speech · Serwist SW.
 
-Build plan: see the hand-off spec. **Status: Phase 1 (Foundation) complete.**
+Build plan: see the hand-off spec. **Status: Phase 1 complete; Phase 2 (Reading + Writing) complete.**
 
 ## Layout
 
@@ -16,7 +16,11 @@ Build plan: see the hand-off spec. **Status: Phase 1 (Foundation) complete.**
 | `src/proxy.ts` | session refresh, owner-only page access, early 401/403 on `/api` |
 | `src/lib/api/guard.ts` | `guarded()` wrapper every `/api/*` route uses: session → owner → rate limit → budget cap |
 | `src/sw/sw.ts` → `public/sw.js` | service worker (built by `scripts/build-sw.mjs` before `next build`) |
-| `prompts/` | versioned prompt files (from Phase 2) |
+| `prompts/` | versioned prompts: `_shared/*`, `<task>/{generate,validate,score}.md`, original `exemplar.json` |
+| `src/lib/bank/` | task schemas + format checks, generation → checks → dedup → blind validation pipeline |
+| `src/lib/writing/` | rubric scoring (double run, median of 3 on disagreement), corrected-version diff |
+| `scripts/gen.ts` | `npm run gen -- --task=all --level=all --target=20` fills the bank from the CLI |
+| `scripts/score-consistency.ts` | `npm run score:check` — writing scores must agree within ±0.5 |
 
 ## Local development
 

@@ -262,8 +262,27 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     </div>
   );
 
+  // Mobile: a slim progress bar instead of the full side panel.
+  const mobileBar = (
+    <div className="mb-4 flex items-center gap-3 text-xs text-muted lg:hidden">
+      <span className="tabular">
+        {Math.min(index + 1, count)}/{count}
+      </span>
+      <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full bg-accent" style={{ width: `${(index / count) * 100}%` }} />
+      </div>
+      <span>{level}</span>
+      {results.some((r) => r.total) && (
+        <span className="tabular">
+          {results.reduce((s, r) => s + r.correct, 0)}/{results.reduce((s, r) => s + r.total, 0)} correct
+        </span>
+      )}
+    </div>
+  );
+
   return (
-    <SplitLayout side={side}>
+    <SplitLayout side={<div className="hidden lg:block">{side}</div>}>
+      {mobileBar}
       {message && <p className="mb-4 text-sm text-warn">{message}</p>}
       {phase === "loading" && <div className="h-40 animate-pulse rounded-xl bg-surface-2" />}
       {phase === "error" && <p className="text-sm text-bad">Something went wrong: {message}</p>}
