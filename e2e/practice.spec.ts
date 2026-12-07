@@ -82,7 +82,7 @@ test("hub lists Phase 2 task types and future ones as coming soon", async ({ pag
   await loginOk(page);
   await page.goto("/practice");
   await expect(page.getByRole("link", { name: /Complete the Words/ })).toBeVisible();
-  await expect(page.getByText("Coming in Phase 3").first()).toBeVisible();
+  await expect(page.getByText("Coming in Phase 4").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate new exercise" }).first()).toBeVisible();
 });
 

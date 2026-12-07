@@ -2,6 +2,13 @@
 import Dexie, { type Table } from "dexie";
 
 /** Local IndexedDB (plan §1): writing drafts now; cached items/audio in later phases. */
+/** Cached audio clip (plan §1: audio blobs in IndexedDB for offline listening). */
+export interface AudioClip {
+  path: string;
+  blob: Blob;
+  savedAt: number;
+}
+
 export interface Draft {
   itemId: string;
   text: string;
@@ -10,9 +17,11 @@ export interface Draft {
 
 class LocalDb extends Dexie {
   drafts!: Table<Draft, string>;
+  audio!: Table<AudioClip, string>;
   constructor() {
     super("toefl-prep");
     this.version(1).stores({ drafts: "itemId, updatedAt" });
+    this.version(2).stores({ drafts: "itemId, updatedAt", audio: "path, savedAt" });
   }
 }
 

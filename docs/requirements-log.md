@@ -2,6 +2,18 @@
 
 Decisions made with the owner during the build. Newest first.
 
+## 2026-12-07 — Phase 3 (Listening)
+
+- Four task types as in §2; scripts are validated (blind solve from the transcript) BEFORE any audio
+  is recorded, so rejected items cost no TTS.
+- Voices: gpt-4o-mini-tts; distinct voices per speaker in conversations; premium voices (marin/cedar)
+  for lecturers/announcers; pace by level. Exact cost from the Speech API's SSE usage
+  (measured ≈ $0.021 per audio minute). Listeners are told the voices are AI-generated (OpenAI policy).
+- Playback: Web Audio from a tap (iOS), play once by default; practice replay toggle (session panel +
+  Settings) with Space to pause; questions appear after the audio; transcript in feedback/History;
+  clips cached in IndexedDB for offline use; iOS silent switch handled via the Audio Session API.
+- "Listen and Choose a Response" shows no scene caption (real format): the line carries the context.
+
 ## 2026-12-07 — On-demand generation, used items, exam assembly
 
 1. **Generate on demand (all sections).** Every practice section has a "Generate new exercise"

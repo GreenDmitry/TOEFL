@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { TaskType } from "@config/exam";
 import { countWords, hashString, normalise, rangeIssue, shuffle } from "../text";
 import type { AudioPlan, BuiltItem, TaskDefinition } from "../types";
 import {
@@ -38,7 +37,7 @@ export const ListeningContent = z.object({
 });
 export type ListeningContent = z.infer<typeof ListeningContent>;
 
-const transcript = (c: ListeningContent) =>
+export const transcript = (c: ListeningContent) =>
   c.segments.map((s) => `${c.speakers[s.speaker]?.role ?? "Speaker"}: ${s.text}`).join("\n");
 
 function blindView(built: BuiltItem) {

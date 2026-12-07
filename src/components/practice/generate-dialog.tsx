@@ -87,7 +87,7 @@ export function GenerateDialog({ section, onClose }: { section: Section; onClose
         {state === "running" ? (
           <div className="space-y-4">
             {chosen && <p className="text-sm">{chosen}</p>}
-            <GenerateProgress />
+            <GenerateProgress audio={section === "listening" || section === "speaking"} />
           </div>
         ) : (
           <div className="grid gap-4">

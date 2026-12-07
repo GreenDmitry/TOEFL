@@ -6,6 +6,8 @@ import { BasContent, BasExplanation, BasKey } from "@/lib/bank/tasks/build-a-sen
 import { DiscussionContent, EmailContent } from "@/lib/bank/tasks/writing";
 import type { ResponseRow } from "@/lib/practice/history";
 import { WritingFeedback, type WritingScoreView } from "./writing-feedback";
+import { ListeningContent } from "@/lib/bank/tasks/listening";
+import { ListeningAudio } from "./listening-audio";
 
 /** Read-only review of one past response: the task, your answer, the key and explanations (plan §5.8). */
 export function ReviewItem({ r }: { r: ResponseRow }) {
@@ -20,6 +22,7 @@ export function ReviewItem({ r }: { r: ResponseRow }) {
       {(t === "read_daily_life" || t === "read_academic_passage") && <McqReview r={r} />}
       {t === "build_a_sentence" && <BasReview r={r} />}
       {(t === "write_email" || t === "write_academic_discussion") && <WritingReview r={r} />}
+      {r.item.section === "listening" && <ListeningReview r={r} />}
     </section>
   );
 }
@@ -167,6 +170,44 @@ function WritingReview({ r }: { r: ResponseRow }) {
       ) : (
         <p className="whitespace-pre-wrap text-[15px]">{text}</p>
       )}
+    </div>
+  );
+}
+
+function ListeningReview({ r }: { r: ResponseRow }) {
+  const c = ListeningContent.parse(r.item.content);
+  const k = McqKey.parse(r.item.answer_key);
+  const ex = McqExplanation.safeParse(r.item.explanation);
+  const given = ((r.user_answer as { answers?: (number | null)[] })?.answers ?? []) as (number | null)[];
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <div className="space-y-3">
+        {c.audio?.length ? <ListeningAudio clips={c.audio} replay onEnded={() => {}} label="Play again" /> : null}
+        <div className="space-y-1.5 text-[15px] leading-relaxed">
+          {c.segments.map((s, i) => (
+            <p key={i}>
+              {c.speakers.length > 1 && <span className="font-medium text-sec-listening">{c.speakers[s.speaker]?.role}: </span>}
+              {s.text}
+            </p>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-4">
+        {c.questions.map((q, qi) => (
+          <div key={q.id}>
+            <p className="mb-1.5 text-sm font-medium">{c.questions.length > 1 ? `${qi + 1}. ` : ""}{q.stem}</p>
+            <ul className="space-y-1 text-sm">
+              {q.options.map((o, oi) => (
+                <li key={oi} className={`rounded-md px-2 py-1 ${oi === k.answers[qi] ? "bg-good/15" : oi === given[qi] ? "bg-bad/15" : ""}`}>
+                  {oi === k.answers[qi] ? "✓ " : oi === given[qi] ? "✗ " : "  "}
+                  {o}
+                </li>
+              ))}
+            </ul>
+            {ex.success && <p className="mt-1.5 text-xs text-muted">{ex.data.questions[qi]?.why_correct}</p>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
