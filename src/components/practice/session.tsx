@@ -1,29 +1,35 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { focusSpec } from "@config/focus";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
 import {
+  abandonAttempt,
+  attemptItemIds,
   fetchItemById,
   fetchNextItem,
   finishAttempt,
-  generateOnDemand,
+  listPaused,
+  saveProgress,
   saveResponse,
-  startAttempt,
+  startAttemptWithMeta,
   updateAttemptMeta,
   type BankItem,
+  type PausedAttempt,
 } from "@/lib/practice/client";
-import { GenerateProgress } from "./generate-progress";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { draftItemIds } from "@/lib/local-db";
+import { setReplayPref } from "@/lib/audio/client";
 import { buttonClass, Card } from "../ui";
 import { SplitLayout } from "../app-shell";
+import { useJobs } from "../jobs/jobs-provider";
 import { CtwPlayer } from "./ctw-player";
 import { McqPlayer } from "./mcq-player";
 import { BasPlayer } from "./bas-player";
 import { WritingPlayer } from "./writing-player";
 import { ListeningPlayer, useReplay } from "./listening-player";
-import { setReplayPref } from "@/lib/audio/client";
+import { GenerateProgress } from "./generate-progress";
 import type { PlayerProps, PlayerResult } from "./types";
 
 const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = {
@@ -56,107 +62,269 @@ const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
 const nowMs = () => performance.now();
 const msSince = (t: number) => performance.now() - t;
 
-type Phase = "setup" | "loading" | "empty" | "generating" | "playing" | "summary" | "error";
+// Side panel visibility, remembered on this device.
+const PANEL_KEY = "session-panel-hidden";
+const subPanel = (cb: () => void) => {
+  window.addEventListener("session-panel", cb);
+  return () => window.removeEventListener("session-panel", cb);
+};
+const getPanelHidden = () => {
+  try {
+    return localStorage.getItem(PANEL_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const setPanelHidden = (v: boolean) => {
+  localStorage.setItem(PANEL_KEY, v ? "1" : "0");
+  window.dispatchEvent(new Event("session-panel"));
+};
+
+type Phase = "setup" | "loading" | "empty" | "waiting" | "playing" | "summary" | "error";
+type Result = { correct: number; total: number; band?: number };
 
 /**
  * Quick practice by task type (plan §5.9): untimed drill with feedback after
  * each item; stored as an attempt (mode "drill") so it appears in History.
+ * Progress is saved on the attempt, so leaving the page pauses the session and
+ * it can be continued later (also on another device).
  */
 export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const spec = TASK_SPECS[taskType];
   const Player = PLAYERS[taskType]!;
   const params = useSearchParams();
   const replay = useReplay();
-  const focus = params.get("focus");
-  const fspec = focusSpec(focus);
-  /** an item generated on demand from the practice hub: start with it right away */
+  const jobs = useJobs();
+  const panelHidden = useSyncExternalStore(subPanel, getPanelHidden, () => false);
+
   const startItemId = params.get("item");
+  const retakeId = params.get("retake");
+  const resumeId = params.get("resume");
+  const [focus, setFocus] = useState<string | null>(params.get("focus"));
+  const fspec = focusSpec(focus);
+
   const [level, setLevel] = useState<CefrLevel>("C1");
-  const [count, setCount] = useState(DEFAULT_COUNT[taskType] ?? 3);
+  const [count, setCount] = useState(Number(params.get("n")) || DEFAULT_COUNT[taskType] || 3);
   const [phase, setPhase] = useState<Phase>("setup");
   const [message, setMessage] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [item, setItem] = useState<BankItem | null>(null);
   const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<{ correct: number; total: number; band?: number }[]>([]);
+  const [results, setResults] = useState<Result[]>([]);
   const [unseenLeft, setUnseenLeft] = useState<number | null>(null);
   const [usedAvailable, setUsedAvailable] = useState(0);
-  /** set once the user agrees to reuse already-used items in this session */
   const [allowSeen, setAllowSeen] = useState(false);
+  const [queue, setQueue] = useState<string[] | null>(null);
+  const [batchId, setBatchId] = useState<string | null>(params.get("batch"));
+  const [paused, setPaused] = useState<PausedAttempt | null>(null);
+  const [retakeOf, setRetakeOf] = useState<string | null>(null);
   const usedIds = useRef<string[]>([]);
   const itemStart = useRef(0);
+  const batch = jobs.batch(batchId);
 
-  const play = (it: BankItem) => {
-    usedIds.current.push(it.id);
-    setItem(it);
-    itemStart.current = nowMs();
-    setPhase("playing");
-  };
+  // Mirror of the session state for persistence from async handlers.
+  const S = useRef({ level, count, index, results, allowSeen, queue, batchId, focus, attemptId });
+  useEffect(() => {
+    S.current = { level, count, index, results, allowSeen, queue, batchId, focus, attemptId };
+  });
 
+  const persist = useCallback(async (currentItemId: string | null, over: Partial<typeof S.current> = {}) => {
+    const s = { ...S.current, ...over };
+    if (!s.attemptId) return;
+    await saveProgress(s.attemptId, {
+      task_type: taskType,
+      level: s.level,
+      count: s.count,
+      index: s.index,
+      results: s.results,
+      current_item_id: currentItemId,
+      used_ids: usedIds.current,
+      focus: s.focus,
+      allow_seen: s.allowSeen,
+      queue: s.queue ?? undefined,
+      batch: s.batchId,
+    }).catch(() => {});
+  }, [taskType]);
+
+  const play = useCallback(
+    (it: BankItem) => {
+      if (!usedIds.current.includes(it.id)) usedIds.current.push(it.id);
+      setItem(it);
+      itemStart.current = nowMs();
+      setPhase("playing");
+      persist(it.id);
+    },
+    [persist],
+  );
+
+  /** Next item: retake queue → finished items of the generation batch → bank. */
   const load = useCallback(
-    async (lvl: CefrLevel, reuse = allowSeen) => {
+    async (lvl: CefrLevel, reuse = S.current.allowSeen) => {
       setPhase("loading");
       try {
+        const q = S.current.queue;
+        if (q) {
+          const nextId = q.find((id) => !usedIds.current.includes(id));
+          const it = nextId ? await fetchItemById(nextId) : null;
+          if (it) return play(it);
+          return setPhase("summary");
+        }
+        const batchReady = jobs.batch(S.current.batchId).filter((j) => j.status === "done" && j.itemId && !usedIds.current.includes(j.itemId));
+        if (batchReady[0]?.itemId) {
+          const it = await fetchItemById(batchReady[0].itemId);
+          if (it) return play(it);
+        }
         // Writing: resume a prompt with an unfinished draft on this device first.
         const prefer = spec.section === "writing" && taskType !== "build_a_sentence" ? await draftItemIds() : [];
-        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, fspec ? focus : null, reuse);
+        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, focusSpec(S.current.focus) ? S.current.focus : null, reuse);
         setUnseenLeft(r.unseenLeft);
         setUsedAvailable(r.usedAvailable);
-        if (!r.item) return setPhase("empty");
-        play(r.item);
+        if (r.item) return play(r.item);
+        const pending = jobs.batch(S.current.batchId).some((j) => j.status === "queued" || j.status === "running");
+        setPhase(pending ? "waiting" : "empty");
       } catch (e) {
         setMessage(String((e as Error).message));
         setPhase("error");
       }
     },
-    [taskType, spec.section, fspec, focus, allowSeen],
+    [taskType, spec.section, jobs, play],
   );
 
-  const start = async (first?: BankItem) => {
+  // While waiting for generated exercises, continue as soon as one is ready.
+  useEffect(() => {
+    if (phase !== "waiting") return;
+    const ready = batch.find((j) => j.status === "done" && j.itemId && !usedIds.current.includes(j.itemId));
+    if (ready) {
+      load(level);
+      return;
+    }
+    if (batch.length && batch.every((j) => j.status === "failed")) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reflect background job failure
+      setMessage(batch[0]?.message ?? "Generation failed.");
+      setPhase("empty");
+    } else if (batch.length && batch.every((j) => j.status === "failed" || j.status === "done")) setPhase("empty");
+  }, [phase, batch, load, level]);
+
+  const begin = async (opts: { first?: BankItem; lvl?: CefrLevel; n?: number; q?: string[] | null; meta?: Record<string, unknown> } = {}) => {
     setPhase("loading");
     try {
-      setAttemptId(await startAttempt(spec.section, taskType, level));
+      const lvl = opts.lvl ?? level;
+      const id = await startAttemptWithMeta(spec.section, {
+        task_type: taskType,
+        level: lvl,
+        ...(fspec ? { focus } : {}),
+        ...(opts.meta ?? {}),
+      });
+      S.current = { ...S.current, attemptId: id, level: lvl, count: opts.n ?? count, index: 0, results: [], queue: opts.q ?? null };
+      setAttemptId(id);
       setIndex(0);
       setResults([]);
+      setQueue(opts.q ?? null);
       usedIds.current = [];
-      if (first) play(first);
-      else await load(level);
+      if (opts.first) play(opts.first);
+      else await load(lvl);
     } catch (e) {
       setMessage(String((e as Error).message));
       setPhase("error");
     }
   };
 
-  // Opened from "Generate new exercise": start a one-item session with that item.
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (!startItemId || autoStarted.current) return;
-    autoStarted.current = true;
-    fetchItemById(startItemId).then((it) => {
-      if (!it) return;
-      setLevel(it.cefr_level);
-      setCount(1);
-      start(it);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once for the given item
-  }, [startItemId]);
-
-  const generate = async () => {
-    setPhase("generating");
-    setMessage(null);
-    const r = await generateOnDemand({ taskType, level, focus: fspec ? focus : null });
-    if (!r.ok) {
-      setMessage(r.message);
-      return setPhase("empty");
-    }
-    const it = await fetchItemById(r.itemId);
+  const resume = async (p: PausedAttempt) => {
+    const g = p.progress;
+    usedIds.current = g.used_ids ?? [];
+    S.current = {
+      ...S.current,
+      attemptId: p.id,
+      level: g.level,
+      count: g.count,
+      index: g.index,
+      results: g.results ?? [],
+      allowSeen: !!g.allow_seen,
+      queue: g.queue ?? null,
+      batchId: g.batch ?? null,
+      focus: g.focus ?? null,
+    };
+    setAttemptId(p.id);
+    setLevel(g.level);
+    setCount(g.count);
+    setIndex(g.index);
+    setResults(g.results ?? []);
+    setAllowSeen(!!g.allow_seen);
+    setQueue(g.queue ?? null);
+    setBatchId(g.batch ?? null);
+    setFocus(g.focus ?? null);
+    setPaused(null);
+    const it = g.current_item_id ? await fetchItemById(g.current_item_id) : null;
     if (it) play(it);
-    else await load(level);
+    else await load(g.level);
+  };
+
+  // Entry points: ?item= (generated on demand), ?retake=, ?resume=, or offer to continue a paused session.
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    (async () => {
+      if (startItemId) {
+        const it = await fetchItemById(startItemId);
+        if (!it) return;
+        const n = Number(params.get("n")) || 1;
+        setLevel(it.cefr_level);
+        setCount(n);
+        await begin({ first: it, lvl: it.cefr_level, n });
+        return;
+      }
+      if (retakeId) {
+        const ids = await attemptItemIds(retakeId);
+        const { data } = await supabaseBrowser().from("attempts").select("meta").eq("id", retakeId).single();
+        const lvl = ((data?.meta as { level?: CefrLevel })?.level ?? "C1") as CefrLevel;
+        if (!ids.length) return setMessage("That session has no answered items to retake.");
+        setLevel(lvl);
+        setCount(ids.length);
+        setRetakeOf(retakeId);
+        await begin({ lvl, n: ids.length, q: ids, meta: { retake_of: retakeId } });
+        return;
+      }
+      const candidates = resumeId
+        ? (await listPaused(undefined, 20)).filter((p) => p.id === resumeId)
+        : await listPaused(taskType, 1);
+      if (candidates[0]) {
+        setPaused(candidates[0]);
+        if (resumeId) await resume(candidates[0]);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, []);
+
+  /** Generate the exercises still needed for this session (2 at a time, in the background). */
+  const generateMore = () => {
+    const remaining = Math.max(1, count - index);
+    const id = jobs.enqueue({ taskType, level, focus: fspec ? focus : null }, remaining);
+    setBatchId(id);
+    S.current.batchId = id;
+    setMessage(null);
+    setPhase("waiting");
+    persist(null, { batchId: id });
   };
 
   const reuseUsed = async () => {
     setAllowSeen(true);
+    S.current.allowSeen = true;
     await load(level, true);
+  };
+
+  const summaryMeta = (rs: Result[]) => {
+    const bands = rs.map((r) => r.band).filter((b): b is number => b !== undefined);
+    return {
+      task_type: taskType,
+      level,
+      ...(fspec ? { focus } : {}),
+      ...(retakeOf ? { retake_of: retakeOf } : {}),
+      items: rs.length,
+      correct: rs.reduce((s, r) => s + r.correct, 0),
+      total: rs.reduce((s, r) => s + r.total, 0),
+      ...(bands.length ? { band: bands.reduce((a, b) => a + b, 0) / bands.length } : {}),
+    };
   };
 
   const onSubmit = async (r: PlayerResult) => {
@@ -164,6 +332,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     const band = typeof r.scores?.band === "number" ? (r.scores.band as number) : undefined;
     const next = [...results, { correct: r.score.correct, total: r.score.total, band }];
     setResults(next);
+    S.current.results = next;
     try {
       await saveResponse({
         attemptId,
@@ -175,24 +344,12 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         feedback: r.feedback,
         errors: r.score.errors,
       });
-      // Keep the running result on the attempt, so unfinished sessions still show it in History.
+      // running result on the attempt (History) + resume point = the NEXT item
       await updateAttemptMeta(attemptId, summaryMeta(next));
+      await persist(null, { results: next, index: index + 1 });
     } catch (e) {
       setMessage(`Saving failed: ${(e as Error).message}`);
     }
-  };
-
-  const summaryMeta = (rs: typeof results) => {
-    const bands = rs.map((r) => r.band).filter((b): b is number => b !== undefined);
-    return {
-      task_type: taskType,
-      level,
-      ...(fspec ? { focus } : {}),
-      items: rs.length,
-      correct: rs.reduce((s, r) => s + r.correct, 0),
-      total: rs.reduce((s, r) => s + r.total, 0),
-      ...(bands.length ? { band: bands.reduce((a, b) => a + b, 0) / bands.length } : {}),
-    };
   };
 
   const onNext = async () => {
@@ -202,64 +359,96 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       return;
     }
     setIndex((i) => i + 1);
+    S.current.index = index + 1;
     await load(level);
   };
 
+  // ---------------------------------------------------------------- setup
   if (phase === "setup")
     return (
-      <Card className="max-w-xl">
-        {fspec ? (
-          <div className="mb-4 rounded-lg border border-accent bg-accent-soft px-3 py-2.5 text-sm">
-            <p className="font-medium">Targeted drill: {fspec.label}</p>
-            <p className="text-muted">
-              Items are chosen because they train this weak spot.{" "}
-              <Link href={`/practice/${taskType}`} className="text-accent hover:underline">
-                Practise everything instead
-              </Link>
+      <div className="max-w-xl space-y-4">
+        {paused && (
+          <Card className="border-accent">
+            <p className="text-xs font-semibold uppercase tracking-wider text-accent">Paused session</p>
+            <p className="mt-1 font-medium">
+              Item {Math.min(paused.progress.index + 1, paused.progress.count)} of {paused.progress.count} · {paused.progress.level}
+              {focusSpec(paused.progress.focus) ? ` · ${focusSpec(paused.progress.focus)!.label}` : ""}
             </p>
-          </div>
-        ) : null}
-        <p className="mb-4 text-sm text-muted">{spec.summary}</p>
-        <div className="mb-4">
-          <p className="mb-1.5 text-sm">Level</p>
-          <div role="radiogroup" className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-            {CEFR_LEVELS.map((l) => (
-              <button
-                key={l}
-                role="radio"
-                aria-checked={level === l}
-                onClick={() => setLevel(l)}
-                className={`rounded-md px-4 py-1.5 text-sm ${level === l ? "bg-surface font-medium shadow-sm" : "text-muted"}`}
-              >
-                {l}
+            <p className="mb-4 text-xs text-muted">Started {new Date(paused.started_at).toLocaleString()}</p>
+            <div className="flex flex-wrap gap-3">
+              <button className={buttonClass.primary} onClick={() => resume(paused)}>
+                Continue where I left off
               </button>
-            ))}
+              <button
+                className={buttonClass.ghost}
+                onClick={async () => {
+                  await abandonAttempt(paused.id);
+                  setPaused(null);
+                }}
+              >
+                Discard it
+              </button>
+            </div>
+          </Card>
+        )}
+        <Card>
+          {fspec ? (
+            <div className="mb-4 rounded-xl border border-accent bg-accent-soft px-3 py-2.5 text-sm">
+              <p className="font-medium">Targeted drill: {fspec.label}</p>
+              <p className="text-muted">
+                Items are chosen because they train this weak spot.{" "}
+                <Link href={`/practice/${taskType}`} className="text-accent hover:underline">
+                  Practise everything instead
+                </Link>
+              </p>
+            </div>
+          ) : null}
+          <p className="mb-4 text-sm text-muted">{spec.summary}</p>
+          <div className="mb-4">
+            <p className="mb-1.5 text-sm">Level</p>
+            <div role="radiogroup" className="inline-flex rounded-xl border border-border bg-surface-2 p-0.5">
+              {CEFR_LEVELS.map((l) => (
+                <button
+                  key={l}
+                  role="radio"
+                  aria-checked={level === l}
+                  onClick={() => setLevel(l)}
+                  className={`rounded-lg px-4 py-1.5 text-sm ${level === l ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <label className="mb-5 block text-sm">
-          Items in this session
-          <input
-            type="number"
-            min={1}
-            max={20}
-            value={count}
-            onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-            className="ml-3 w-20 rounded-lg border border-border bg-surface px-2 py-1"
-          />
-        </label>
-        <button className={buttonClass.primary} onClick={() => start()}>
-          Start
-        </button>
-      </Card>
+          <label className="mb-5 block text-sm">
+            Items in this session
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={count}
+              onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              className="ml-3 w-20 rounded-lg border border-border bg-surface px-2 py-1"
+            />
+          </label>
+          <button className={buttonClass.primary} onClick={() => begin()}>
+            {paused ? "Start a new session" : "Start"}
+          </button>
+        </Card>
+      </div>
     );
 
+  // ---------------------------------------------------------------- summary
   if (phase === "summary") {
     const correct = results.reduce((s, r) => s + r.correct, 0);
     const total = results.reduce((s, r) => s + r.total, 0);
     const bands = results.map((r) => r.band).filter((b): b is number => b !== undefined);
     return (
       <Card className="max-w-xl">
-        <p className="mb-1 text-sm text-muted">Session complete · {level}</p>
+        <p className="mb-1 text-sm text-muted">
+          Session complete · {level}
+          {retakeOf ? " · retake" : ""}
+        </p>
         {total > 0 && (
           <p className="tabular mb-2 text-3xl font-semibold">
             {correct} / {total} <span className="text-base font-normal text-muted">({Math.round((correct / total) * 100)}%)</span>
@@ -284,8 +473,16 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     );
   }
 
+  // ---------------------------------------------------------------- playing
+  const pending = batch.filter((j) => j.status === "queued" || j.status === "running").length;
   const side = (
-    <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-sm">
+    <div className="shadow-card space-y-3 rounded-2xl border border-border bg-surface p-4 text-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted">Session</span>
+        <button className="text-xs text-muted hover:text-fg" onClick={() => setPanelHidden(true)} aria-label="Hide session panel">
+          Hide ✕
+        </button>
+      </div>
       <div className="flex justify-between">
         <span className="text-muted">Item</span>
         <span className="tabular">
@@ -307,10 +504,23 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           </span>
         </div>
       )}
-      {unseenLeft !== null && (
+      {queue ? (
         <div className="flex justify-between">
-          <span className="text-muted">New items left</span>
-          <span className="tabular">{unseenLeft}</span>
+          <span className="text-muted">Mode</span>
+          <span>Retake</span>
+        </div>
+      ) : (
+        unseenLeft !== null && (
+          <div className="flex justify-between">
+            <span className="text-muted">New items left</span>
+            <span className="tabular">{unseenLeft}</span>
+          </div>
+        )
+      )}
+      {pending > 0 && (
+        <div className="flex justify-between">
+          <span className="text-muted">Being generated</span>
+          <span className="tabular">{pending}</span>
         </div>
       )}
       {spec.section === "listening" && (
@@ -322,14 +532,16 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={replay} onChange={(e) => setReplayPref(e.target.checked)} />
         </label>
       )}
-      <p className="hidden border-t border-border pt-3 text-xs text-muted lg:block">
+      <p className="border-t border-border pt-3 text-xs text-muted">
+        Leaving this page pauses the session — continue later from Practice or History.
+      </p>
+      <p className="hidden text-xs text-muted lg:block">
         Shortcuts: <kbd>1–4</kbd> choose · <kbd>Enter</kbd> check / next
         {spec.section === "listening" && <> · <kbd>Space</kbd> play{replay ? " / pause" : ""}</>}
       </p>
     </div>
   );
 
-  // Mobile: a slim progress bar instead of the full side panel.
   const mobileBar = (
     <div className="mb-4 flex items-center gap-3 text-xs text-muted lg:hidden">
       <span className="tabular">
@@ -348,14 +560,26 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   );
 
   return (
-    <SplitLayout side={<div className="hidden lg:block">{side}</div>}>
+    <SplitLayout side={panelHidden ? null : <div className="hidden lg:block">{side}</div>}>
       {mobileBar}
+      {panelHidden && (
+        <div className="mb-3 hidden justify-end lg:flex">
+          <button className="text-xs text-muted hover:text-fg" onClick={() => setPanelHidden(false)}>
+            Show session panel
+          </button>
+        </div>
+      )}
       {message && <p className="mb-4 text-sm text-warn">{message}</p>}
-      {phase === "loading" && <div className="h-40 animate-pulse rounded-xl bg-surface-2" />}
+      {phase === "loading" && <div className="h-40 animate-pulse rounded-2xl bg-surface-2" />}
       {phase === "error" && <p className="text-sm text-bad">Something went wrong: {message}</p>}
-      {phase === "generating" && (
+      {phase === "waiting" && (
         <Card className="max-w-lg">
-          <p className="mb-4 font-medium">Creating a new {fspec ? `${fspec.label.toLowerCase()} ` : ""}exercise for you…</p>
+          <p className="mb-1 font-medium">
+            Generating your next exercise{pending > 1 ? `s (${pending} in progress or queued)` : ""}…
+          </p>
+          <p className="mb-4 text-xs text-muted">
+            You can leave this page — the session is paused and generation continues in the background.
+          </p>
           <GenerateProgress audio={spec.section === "listening" || spec.section === "speaking"} />
         </Card>
       )}
@@ -365,13 +589,18 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
             {fspec ? `You've done every ${level} item for “${fspec.label}”` : `You've done every ${level} exercise of this type`}
           </p>
           <p className="mb-5 text-sm text-muted">
-            Should I generate a new one? It takes about 15–90 seconds and is checked by a second AI before you see it
-            (charged to the item-bank budget).
-            {usedAvailable > 0 && ` Or practise one you've already done (${usedAvailable} available).`}
+            Should I generate {Math.max(1, count - index) > 1 ? `the ${Math.max(1, count - index)} remaining exercises` : "a new one"}? They are
+            created 2 at a time (about 15–90 seconds each) and checked by a second AI before you see them. You start as soon as the
+            first is ready.
+            {usedAvailable > 0 && ` Or practise ones you've already done (${usedAvailable} available).`}
           </p>
           <div className="flex flex-wrap gap-3">
-            <button className={buttonClass.primary} onClick={generate}>
-              {fspec ? `Yes, generate a ${fspec.label.toLowerCase()} exercise` : "Yes, generate a new one"}
+            <button className={buttonClass.primary} onClick={generateMore}>
+              {Math.max(1, count - index) > 1
+                ? `Yes, generate ${Math.max(1, count - index)} ${fspec ? fspec.label.toLowerCase() + " " : ""}exercises`
+                : fspec
+                  ? `Yes, generate a ${fspec.label.toLowerCase()} exercise`
+                  : "Yes, generate a new one"}
             </button>
             {usedAvailable > 0 && (
               <button className={buttonClass.secondary} onClick={reuseUsed}>

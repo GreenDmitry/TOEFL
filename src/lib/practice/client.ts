@@ -230,3 +230,75 @@ export async function fetchStock(): Promise<Record<string, Record<string, number
   for (const r of data ?? []) (out[r.task_type] ??= {})[r.cefr_level] = Number(r.validated);
   return out;
 }
+
+/** Session state saved on the attempt, so a practice session can be paused and resumed (any device). */
+export interface SessionProgress {
+  task_type: TaskType;
+  level: CefrLevel;
+  count: number;
+  index: number;
+  results: { correct: number; total: number; band?: number }[];
+  current_item_id: string | null;
+  used_ids: string[];
+  focus?: string | null;
+  allow_seen?: boolean;
+  /** fixed item order (retake) */
+  queue?: string[];
+  batch?: string | null;
+  saved_at: string;
+}
+
+export async function saveProgress(attemptId: string, p: Omit<SessionProgress, "saved_at">) {
+  await supabaseBrowser()
+    .from("attempts")
+    .update({ progress: { ...p, saved_at: new Date().toISOString() } })
+    .eq("id", attemptId);
+}
+
+export interface PausedAttempt {
+  id: string;
+  started_at: string;
+  progress: SessionProgress;
+}
+
+/** Unfinished sessions that can be continued (newest first). */
+export async function listPaused(taskType?: TaskType, limit = 5): Promise<PausedAttempt[]> {
+  let q = supabaseBrowser()
+    .from("attempts")
+    .select("id, started_at, progress")
+    .eq("status", "in_progress")
+    .eq("mode", "drill")
+    .not("progress->>current_item_id", "is", null)
+    .order("started_at", { ascending: false })
+    .limit(limit);
+  if (taskType) q = q.eq("progress->>task_type", taskType);
+  const { data } = await q;
+  return (data ?? []) as PausedAttempt[];
+}
+
+export async function abandonAttempt(id: string) {
+  await supabaseBrowser().from("attempts").update({ status: "abandoned", finished_at: new Date().toISOString() }).eq("id", id);
+}
+
+/** Deletes an attempt with its responses (error-log entries cascade). */
+export async function deleteAttempt(id: string) {
+  const { error } = await supabaseBrowser().from("attempts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/** Items of a past attempt in the order they were answered (for a retake). */
+export async function attemptItemIds(id: string): Promise<string[]> {
+  const { data } = await supabaseBrowser().from("responses").select("item_id, created_at").eq("attempt_id", id).order("created_at");
+  const seen = new Set<string>();
+  return (data ?? []).map((r) => r.item_id as string).filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
+}
+
+export async function startAttemptWithMeta(section: Section, meta: Record<string, unknown>): Promise<string> {
+  const { data, error } = await supabaseBrowser()
+    .from("attempts")
+    .insert({ mode: "drill", section, status: "in_progress", meta })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}

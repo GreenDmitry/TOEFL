@@ -5,6 +5,7 @@ import { SECTION_ORDER, SECTION_SPECS } from "@config/exam";
 import { Card, CardTitle, buttonClass, SECTION_STYLE } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { InstallHint } from "@/components/install-hint";
+import { PausedBanner } from "@/components/practice/paused-banner";
 import { daysUntil, useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { drillFor, practiceStats, weakSpots, type SectionStat, type WeakSpot } from "@/lib/practice/history";
@@ -39,6 +40,7 @@ export default function DashboardPage() {
     <>
       <h1 className="sr-only">Dashboard</h1>
       <InstallHint />
+      <PausedBanner />
 
       {/* Hero */}
       <section className="shadow-card relative mb-5 overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-8">
