@@ -1,6 +1,6 @@
 "use client";
 import { TASK_SPECS } from "@config/exam";
-import { CtwContent, CtwExplanation, CtwKey } from "@/lib/bank/tasks/complete-the-words";
+import { checkCtwAnswer, CtwContent, CtwExplanation, CtwKey } from "@/lib/bank/tasks/complete-the-words";
 import { McqContent, McqExplanation, McqKey } from "@/lib/bank/tasks/mcq";
 import { BasContent, BasExplanation, BasKey } from "@/lib/bank/tasks/build-a-sentence";
 import { DiscussionContent, EmailContent } from "@/lib/bank/tasks/writing";
@@ -38,7 +38,7 @@ function CtwReview({ r }: { r: ResponseRow }) {
       <p className="leading-loose">
         {c.segments.map((s, i) => {
           if (s.type === "text") return <span key={i}>{s.text}</span>;
-          const ok = (given[s.id] ?? "").trim().toLowerCase() === k.blanks[s.id].answer.toLowerCase();
+          const ok = checkCtwAnswer(k.blanks[s.id], given[s.id] ?? "");
           return (
             <span key={i} className={`rounded px-0.5 ${ok ? "bg-good/15" : "bg-bad/15"}`}>
               {s.prefix}

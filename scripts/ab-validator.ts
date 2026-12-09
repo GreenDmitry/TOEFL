@@ -20,24 +20,29 @@ async function main() {
     .from("items")
     .select("id, task_type, cefr_level, status, content, answer_key, explanation")
     .eq("owner_id", ownerId)
+    .neq("section", "listening")
+    .in("status", ["validated", "rejected"])
+    .order("created_at")
     .limit(Number(arg("limit", "40")));
 
   const rows = await Promise.all(
-    (items ?? []).map(async (it) => ({
-      it,
-      r: await reviewStored(
+    (items ?? []).map(async (it) => {
+      const t0 = Date.now();
+      const r = await reviewStored(
         it.task_type as TaskType,
         { content: it.content, answer_key: it.answer_key, explanation: it.explanation, dedupText: "" },
         it.cefr_level as CefrLevel,
         model,
         { ownerId, route: "bank.ab", scope: "bank" },
         effort,
-      ),
-    })),
+      );
+      return { it, r, ms: Date.now() - t0 };
+    }),
   );
 
   let agree = 0;
   let cost = 0;
+  const ms = rows.map((x) => x.ms).sort((a, b) => a - b);
   for (const { it, r } of rows) {
     const stored = it.status === "validated";
     if (stored === r.accept) agree++;
@@ -48,7 +53,7 @@ async function main() {
     );
   }
   console.log(
-    `\nagreement ${agree}/${rows.length}, ${model}/${effort} cost $${cost.toFixed(4)} ($${(cost / Math.max(1, rows.length)).toFixed(4)} per review)`,
+    `\nagreement ${agree}/${rows.length}, ${model}/${effort} cost $${cost.toFixed(4)} ($${(cost / Math.max(1, rows.length)).toFixed(4)} per review), median ${(ms[ms.length >> 1] / 1000).toFixed(0)} s, max ${(ms[ms.length - 1] / 1000).toFixed(0)} s`,
   );
 }
 

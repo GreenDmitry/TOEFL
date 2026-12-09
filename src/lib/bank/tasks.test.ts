@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { TASKS, PHASE2_TASK_TYPES } from "./tasks";
 import { toStrictJsonSchema } from "./json-schema";
-import { checkCtwAnswer, CtwContent, CtwKey } from "./tasks/complete-the-words";
+import { checkCtwAnswer, cTestCuts, CtwContent, CtwKey } from "./tasks/complete-the-words";
 import { BasContent, BasKey, checkBasOrder } from "./tasks/build-a-sentence";
 import { McqContent, McqKey } from "./tasks/mcq";
 import { countWords } from "./text";
@@ -52,12 +52,22 @@ describe("complete_the_words", () => {
   const key = CtwKey.parse(built.answer_key);
 
   it("exemplar paragraph is 70–90 words", () => expect(countWords(g.paragraph)).toBeGreaterThanOrEqual(70));
-  it("builds 10 blanks with prefixes; first sentence intact", () => {
+  it("C-test rule: first sentence intact, then the second half of every second word (10 blanks)", () => {
     const blanks = content.segments.filter((s) => s.type === "blank");
     expect(blanks).toHaveLength(10);
-    expect(content.segments[0]).toMatchObject({ type: "text" });
-    expect((content.segments[0] as { text: string }).text).toContain("marine species.");
-    expect(key.blanks[0]).toEqual({ id: 0, word: "remarkable", answer: "arkable" });
+    expect((content.segments[0] as { text: string }).text).toMatch(/marine species\. This $/);
+    // "remarkable" (10) keeps 5, "depends" (7) keeps 3 (odd: the bigger half is removed)
+    expect(key.blanks.slice(0, 3).map((b) => b.word)).toEqual(["remarkable", "depends", "close"]); // one-letter "a" is skipped
+    expect(blanks[0]).toMatchObject({ prefix: "remar", missing: 5 });
+    expect(blanks[1]).toMatchObject({ prefix: "dep", missing: 4 });
+  });
+  it("flags a truncated word given away elsewhere in the text", () => {
+    const leaky = { ...g, paragraph: g.paragraph.replace("microscopic residents", "microscopic partners") };
+    expect(def.formatCheck(leaky).join("\n")).toMatch(/given away by "partnership"/);
+  });
+  it("skips one-letter words, digits and proper nouns and cuts the next word instead", () => {
+    const cuts = cTestCuts("This first sentence is long enough to introduce the topic here. It a big 42 Maria river flows to the sea and then back again for many long years now.");
+    expect(cuts.map((c) => c.word)).toEqual(["big", "river", "to", "sea", "then", "again", "many", "years"]);
   });
   it("reassembles to the original paragraph", () => {
     const text = content.segments
@@ -65,29 +75,40 @@ describe("complete_the_words", () => {
       .join("");
     expect(text).toBe(g.paragraph);
   });
-  it("checks answers case-insensitively", () => {
+  it("checks answers case-insensitively, alternatives accepted", () => {
     expect(checkCtwAnswer("ever", " EVER ")).toBe(true);
     expect(checkCtwAnswer("ever", "evr")).toBe(false);
+    expect(checkCtwAnswer({ answer: "ever", alternatives: ["very"] }, "very")).toBe(true);
+  });
+  it("reviewer's other valid fills become alternatives, not rejections", () => {
+    const blind = {
+      blanks: key.blanks.map((k, i) => ({
+        word: i === 0 ? content.segments.flatMap((s) => (s.type === "blank" && s.id === 0 ? [s.prefix + "xable"] : []))[0] : k.word,
+        also_fits: [] as string[],
+        category: "vocabulary" as const,
+        note: "n",
+      })),
+    };
+    const r = def.compareBlind(built, blind);
+    expect(r.match).toBe(true);
+    expect((r.answerKeyPatch as CtwKey).blanks[0].alternatives).toEqual(["xable"]);
+    expect((r.explanationPatch as { blanks: unknown[] }).blanks).toHaveLength(10);
   });
   it("flags broken generations", () => {
-    const bad = structuredClone(g);
-    bad.blanks = bad.blanks.slice(0, 9);
-    bad.blanks[0] = { ...bad.blanks[0], word: "Coral" }; // first sentence + capital
-    const issues = def.formatCheck(bad);
-    expect(issues.join("\n")).toMatch(/exactly 10 blanks/);
-    expect(issues.join("\n")).toMatch(/not found after the first sentence/);
+    const issues = def.formatCheck({ title: "x", paragraph: "Too short. Only 12 words here." });
+    expect(issues.join("\n")).toMatch(/paragraph length/);
+    expect(issues.join("\n")).toMatch(/can be truncated/);
   });
   it("blind view hides the answers", () => {
     const view = JSON.stringify(def.blindView(built));
     expect(view).not.toContain("remarkable");
-    expect(view).toContain("rem_______");
+    expect(view).toContain("remar_____");
   });
-  it("blind compare detects a second defensible answer", () => {
-    const words = key.blanks.map((b) => b.word);
-    expect(def.compareBlind(built, { words }).match).toBe(true);
-    const alt = [...words];
-    alt[6] = "Moreover";
-    expect(def.compareBlind(built, { words: alt }).match).toBe(false);
+  it("blind compare flags a fill that ignores the shown letters", () => {
+    const entry = (word: string) => ({ word, also_fits: [], category: "vocabulary" as const, note: "" });
+    expect(def.compareBlind(built, { blanks: key.blanks.map((b) => entry(b.word)) }).match).toBe(true);
+    const bad = key.blanks.map((b, i) => entry(i === 6 ? "Moreover" : b.word));
+    expect(def.compareBlind(built, { blanks: bad }).match).toBe(false);
   });
 });
 

@@ -21,7 +21,7 @@ export function scoreCtw(
   inputs: string[],
   categories: { id: number; category: string }[],
 ): ObjectiveScore {
-  const marks = key.blanks.map((b, i) => checkCtwAnswer(b.answer, inputs[i] ?? ""));
+  const marks = key.blanks.map((b, i) => checkCtwAnswer(b, inputs[i] ?? ""));
   const errors = key.blanks.flatMap((b, i) =>
     marks[i]
       ? []

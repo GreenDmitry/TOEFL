@@ -30,7 +30,8 @@ const always = () => 1;
 const ctw = (cat: string, label: string, what: string): FocusSpec => ({
   label,
   taskType: "complete_the_words",
-  instruction: `FOCUS: at least 6 of the 10 blanks must be ${cat} targets — ${what}. Keep the other format rules.`,
+  // The app truncates every second word, so steer the WRITING: dense use of the target feature.
+  instruction: `FOCUS: write the paragraph so that it is dense in ${what}, spread evenly after the first sentence (about every second word is truncated, so many of them become blanks). Keep the other format rules.`,
   score: ctwCount(cat),
   minScore: 3,
 });

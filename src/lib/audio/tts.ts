@@ -1,4 +1,5 @@
 import "server-only";
+import { TTS_CONCURRENCY } from "@config/generation";
 import type { CefrLevel } from "@config/exam";
 import { serverEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -113,14 +114,15 @@ export async function recordItemAudio(o: {
 }): Promise<{ clips: RecordedClip[]; costUsd: number; durationSec: number; voices: string[] }> {
   const env = serverEnv();
   const voices = castVoices(o.plan, hashString(o.itemId));
-  const clips: RecordedClip[] = [];
+  const clips: RecordedClip[] = new Array(o.plan.segments.length);
   let cost = 0;
-  // Sequential within an item keeps memory low and stays under TTS rate limits.
-  for (const [i, seg] of o.plan.segments.entries()) {
+  // Segments are independent: record a few at a time (faster, still under TTS rate limits).
+  const recordOne = async (i: number) => {
+    const seg = o.plan.segments[i];
     const speaker = o.plan.speakers[seg.speaker] ?? o.plan.speakers[0];
     const voice = voices[seg.speaker] ?? voices[0];
     const r = await synthesize(seg.text, voice, styleFor(speaker.kind, o.level));
-    cost += await recordUsage({
+    const usd = await recordUsage({
       ownerId: o.ownerId,
       route: o.route,
       scope: o.scope,
@@ -129,13 +131,19 @@ export async function recordItemAudio(o: {
       outputTokens: r.outputTokens,
       audioSeconds: r.durationSec,
     });
+    cost += usd; // add after the await: parallel workers would otherwise overwrite each other
     const path = `${o.ownerId}/items/${o.itemId}/${String(i).padStart(2, "0")}.mp3`;
     const { error } = await supabaseAdmin()
       .storage.from("audio")
       .upload(path, r.bytes, { contentType: "audio/mpeg", upsert: true, cacheControl: "31536000" });
     if (error) throw new Error(`upload failed: ${error.message}`);
-    clips.push({ path, duration_sec: Math.round(r.durationSec * 100) / 100, voice, pause_after_sec: seg.pauseAfterSec });
-  }
+    clips[i] = { path, duration_sec: Math.round(r.durationSec * 100) / 100, voice, pause_after_sec: seg.pauseAfterSec };
+  };
+  let next = 0;
+  const worker = async () => {
+    while (next < o.plan.segments.length) await recordOne(next++);
+  };
+  await Promise.all(Array.from({ length: Math.min(TTS_CONCURRENCY, o.plan.segments.length) }, worker));
   const durationSec = clips.reduce((s, c) => s + c.duration_sec + c.pause_after_sec, 0);
   return { clips, costUsd: Math.round(cost * 1e6) / 1e6, durationSec, voices };
 }

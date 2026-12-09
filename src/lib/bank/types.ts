@@ -21,6 +21,8 @@ export interface BlindComparison {
   issues: string[];
   /** Task-specific extras to merge into the answer key (e.g. accepted alternative orders). */
   answerKeyPatch?: Record<string, unknown>;
+  /** Task-specific explanation built from the reviewer's notes (replaces the generated one). */
+  explanationPatch?: unknown;
 }
 
 /**
