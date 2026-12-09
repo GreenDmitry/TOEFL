@@ -204,6 +204,12 @@ test("Focus mode: only items that train the weak spot; otherwise a focused gener
   // The C2 fixture paragraph has 3 collocation blanks (relevant) and 1 morphology blank (not enough).
   // Mistake review: a focused drill offers an item answered wrongly last time, never one solved correctly.
   const owner = await ownerId();
+  // Categories come from the reviewer in real items; pin them for the fixture.
+  const cats = ["collocation", "collocation", "vocabulary", "function_word", "function_word", "morphology", "collocation", "function_word", "function_word", "vocabulary"];
+  await admin()
+    .from("items")
+    .update({ explanation: { blanks: cats.map((category, id) => ({ id, category, note: "" })) } })
+    .eq("id", ids.complete_the_words);
   const { data: att } = await admin().from("attempts").select("id").eq("owner_id", owner).limit(1).single();
   const { error } = await admin()
     .from("responses")

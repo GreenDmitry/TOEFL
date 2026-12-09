@@ -207,3 +207,20 @@ test("dialog with 3 exercises opens the session sized 3 and serves each batch it
   const { data: rs } = await admin().from("responses").select("item_id").eq("attempt_id", att![0].id);
   expect(new Set(rs!.map((r) => r.item_id)).size).toBe(3);
 });
+
+test("a rejected draft is retried once automatically", async ({ page }) => {
+  await loginOk(page);
+  let n = 0;
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    n++;
+    await r.fulfill({ json: n === 1 ? { status: "rejected", costUsd: 0.02 } : { status: "validated", itemId: ids[0], costUsd: 0.02 } });
+  });
+  await page.goto("/practice");
+  await page.getByRole("button", { name: "Generate new exercise" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").first().selectOption(T);
+  await dialog.getByRole("radio", { name: LEVEL }).click();
+  await dialog.getByRole("button", { name: "Generate" }).click();
+  await expect(page).toHaveURL(/item=/, { timeout: 15_000 });
+  expect(n).toBe(2);
+});

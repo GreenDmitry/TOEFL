@@ -13,6 +13,7 @@ import { effectiveSettings } from "@/lib/settings";
 import { pickGenerator } from "./models";
 import { recordItemAudio } from "@/lib/audio/tts";
 import { focusSpec } from "@config/focus";
+import { generateEffort, validateEffort } from "@config/generation";
 import { CEFR_ESTIMATES, LEVEL_BASE, type BuiltItem } from "./types";
 
 export const DUPLICATE_SIMILARITY = 0.9;
@@ -75,6 +76,8 @@ export interface GenerateOptions {
   generateModel?: string;
   /** Weak-spot category to target (config/focus.ts). */
   focus?: string;
+  /** "default" when the user is waiting (on-demand); bank fills use OPENAI_GENERATE_TIER (flex: half price, slower). */
+  tier?: "flex" | "default";
 }
 
 const DAILY_GENRES = ["email", "notice", "schedule", "menu", "social_post", "form"] as const;
@@ -164,7 +167,9 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       c2: env.OPENAI_MODEL_GENERATE_C2,
     });
 
-  const ctx = await pickTopicAndRecent(o.ownerId, o.taskType);
+  const tier = o.tier ?? env.OPENAI_GENERATE_TIER;
+  const genEffort = generateEffort(o.taskType);
+  const [ctx, settings] = await Promise.all([pickTopicAndRecent(o.ownerId, o.taskType), effectiveSettings(o.ownerId)]);
   const topic = o.topic ?? ctx.topic;
   let cost = 0;
   const result = (status: GenerateStatus, issues: string[], extra: Partial<GenerateResult> = {}): GenerateResult => ({
@@ -189,7 +194,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
     "## Example of the required format and quality",
     "Do NOT reuse its topic, names or wording. It illustrates structure only.",
     "```json",
-    JSON.stringify(loadExemplar(o.taskType), null, 2),
+    JSON.stringify(loadExemplar(o.taskType)),
     "```",
   ].join("\n\n");
   const request = [
@@ -209,11 +214,12 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
     input: request,
     schema: def.genSchema,
     name: `${o.taskType}_item`,
-    effort: "medium",
-    tier: env.OPENAI_GENERATE_TIER,
+    effort: genEffort,
+    tier,
     usage,
   });
   cost += gen.costUsd;
+  const steps: string[] = [`generate ${Math.round(gen.ms / 1000)}s`];
   let g = gen.data;
 
   // ---- 2. deterministic format checks, one repair attempt
@@ -225,11 +231,12 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       input: `${request}\n\nYour previous item:\n${JSON.stringify(g)}\n\nIt has these problems:\n- ${formatIssues.join("\n- ")}\n\nReturn the complete corrected item, fixing every problem and keeping everything else that was good.`,
       schema: def.genSchema,
       name: `${o.taskType}_item`,
-      effort: "medium",
-      tier: env.OPENAI_GENERATE_TIER,
+      effort: genEffort,
+      tier,
       usage,
     });
     cost += fix.costUsd;
+    steps.push(`format-fix ${Math.round(fix.ms / 1000)}s`);
     g = fix.data;
     formatIssues = def.formatCheck(g);
     if (formatIssues.length) return result("format_failed", formatIssues);
@@ -268,7 +275,6 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   // ---- 4. blind validation with the strongest model (+ one repair round)
   const vsys = loadPrompt("_shared/validate.system.md");
   const vspec = loadPrompt(`${o.taskType}/validate.md`);
-  const settings = await effectiveSettings(o.ownerId);
   const reviewOnce = async (b: BuiltItem, model: string) => {
     const review = await callStructured({
       model,
@@ -276,10 +282,11 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       input: `Intended CEFR level: ${o.level}\n\nItem as the test taker sees it:\n${JSON.stringify(def.blindView(b), null, 2)}`,
       schema: validatorSchema(def.blindSchema),
       name: `${o.taskType}_review`,
-      effort: "high",
+      effort: validateEffort(o.taskType),
       usage,
     });
     cost += review.costUsd;
+    steps.push(`review ${Math.round(review.ms / 1000)}s`);
     const v = review.data;
     const cmp = def.compareBlind(b, v.blind);
     const issues = [...cmp.issues, ...v.issues];
@@ -331,11 +338,12 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         `\nReturn the complete corrected item. Fix every problem (e.g. remove ambiguity, rewrite weak distractors, change targets), keep what was good.`,
       schema: def.genSchema,
       name: `${o.taskType}_item`,
-      effort: "medium",
-      tier: env.OPENAI_GENERATE_TIER,
+      effort: genEffort,
+      tier,
       usage,
     });
     cost += fix.costUsd;
+    steps.push(`repair ${Math.round(fix.ms / 1000)}s`);
     const fixIssues = def.formatCheck(fix.data);
     if (!fixIssues.length) {
       g = fix.data;
@@ -369,7 +377,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       difficulty: LEVEL_BASE[level] + Math.max(-150, Math.min(150, v.difficulty_adjust + estShift)),
       content: built.content,
       answer_key: answerKey,
-      explanation: built.explanation,
+      explanation: cmp.explanationPatch ?? built.explanation,
       // Audio items stay "draft" until their recordings are uploaded.
       status: accepted ? (def.audio ? "draft" : "validated") : "rejected",
       validator_report: {
@@ -387,6 +395,8 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         nearest_similarity: nearest?.similarity ?? null,
         models: { generate: gen.model, validate: r.models },
         tiers: { generate: gen.serviceTier, validate: review.serviceTier },
+        effort: { generate: genEffort, validate: validateEffort(o.taskType) },
+        steps,
         cost_usd: Math.round(cost * 1e6) / 1e6,
         ms: Date.now() - t0,
       },
@@ -403,6 +413,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   // ---- 6. listening/speaking: record audio only for accepted items
   if (accepted && def.audio) {
     try {
+      const tAudio = Date.now();
       const rec = await recordItemAudio({
         ownerId: o.ownerId,
         itemId: row.id,
@@ -421,7 +432,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
           audio_paths: rec.clips.map((c) => c.path),
           validator_report: {
             ...((cur?.validator_report as object) ?? {}),
-            audio: { duration_sec: Math.round(rec.durationSec * 10) / 10, voices: rec.voices, cost_usd: rec.costUsd },
+            audio: { duration_sec: Math.round(rec.durationSec * 10) / 10, voices: rec.voices, cost_usd: rec.costUsd, ms: Date.now() - tAudio },
             cost_usd: Math.round(cost * 1e6) / 1e6,
             ms: Date.now() - t0,
           },

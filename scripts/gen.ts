@@ -77,7 +77,7 @@ async function main() {
         return;
       }
       try {
-        const r = await generateItem({ ownerId, taskType: job.taskType, level: job.level, generateModel: arg("gen-model") });
+        const r = await generateItem({ ownerId, taskType: job.taskType, level: job.level, generateModel: arg("gen-model"), tier: arg("tier") as "flex" | "default" | undefined });
         results.push(r);
         console.log(
           `${r.status.padEnd(13)} ${k.padEnd(32)} -> ${r.level ?? "-"}  $${r.costUsd.toFixed(4)}  ${(r.ms / 1000).toFixed(0)}s  ${r.topic}` +
@@ -98,6 +98,8 @@ async function main() {
       `format_failed ${n("format_failed")}, duplicate ${n("duplicate")}`,
   );
   console.log(`cost $${cost.toFixed(4)}, per validated item $${(cost / Math.max(1, n("validated"))).toFixed(4)}`);
+  const ms = results.map((r) => r.ms).sort((a, b) => a - b);
+  if (ms.length) console.log(`time per attempt: median ${(ms[ms.length >> 1] / 1000).toFixed(0)} s, max ${(ms[ms.length - 1] / 1000).toFixed(0)} s`);
 }
 
 main().catch((e) => {

@@ -67,6 +67,8 @@ export const POST = guarded(
       focus,
       topic: topic || undefined,
       route: focus ? "admin.generate-focused" : "admin.generate-batch",
+      // the user is waiting for on-demand/targeted items: skip the slower flex queue
+      tier: focus || force ? "default" : undefined,
     });
     return NextResponse.json(r);
   },

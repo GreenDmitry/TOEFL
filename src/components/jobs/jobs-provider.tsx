@@ -22,6 +22,8 @@ export interface GenJob {
   startedAt: number;
   finishedAt?: number;
   costUsd?: number;
+  /** automatic retries after a quality rejection */
+  tries?: number;
 }
 
 interface JobsApi {
@@ -36,6 +38,8 @@ interface JobsApi {
 const Ctx = createContext<JobsApi | null>(null);
 const KEY = "gen-jobs";
 const CONCURRENCY = 2;
+/** A rejected exercise is retried once automatically, so a batch of N yields N. */
+const MAX_RETRIES = 1;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export function JobsProvider({ children }: { children: ReactNode }) {
@@ -102,8 +106,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
             x.id !== j.id
               ? x
               : r.ok
-                ? { ...x, status: "done", itemId: r.itemId, costUsd: r.costUsd, finishedAt: Date.now() }
-                : { ...x, status: "failed", message: r.message, costUsd: r.costUsd, finishedAt: Date.now() },
+                ? { ...x, status: "done", itemId: r.itemId, costUsd: (x.costUsd ?? 0) + (r.costUsd ?? 0), finishedAt: Date.now() }
+                : r.reason === "rejected" && (x.tries ?? 0) < MAX_RETRIES
+                  ? { ...x, status: "queued", tries: (x.tries ?? 0) + 1, costUsd: (x.costUsd ?? 0) + (r.costUsd ?? 0), message: "Retrying: the first draft failed the quality check" }
+                  : { ...x, status: "failed", message: r.message, costUsd: (x.costUsd ?? 0) + (r.costUsd ?? 0), finishedAt: Date.now() },
           ),
         );
         // stop the rest of the batch when the budget is exhausted

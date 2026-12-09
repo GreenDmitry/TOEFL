@@ -79,7 +79,7 @@ export function JobsTray() {
                     Open
                   </Link>
                 ) : j.status === "running" ? (
-                  <span className="text-xs text-muted">working…</span>
+                  <span className="text-xs text-muted">{j.tries ? "retrying…" : "working…"}</span>
                 ) : j.status === "queued" ? (
                   <span className="text-xs text-muted">queued</span>
                 ) : (

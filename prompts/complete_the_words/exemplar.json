@@ -1,16 +1,4 @@
 {
   "title": "Coral bleaching",
-  "paragraph": "Coral reefs cover less than one percent of the ocean floor, yet they support about a quarter of all marine species. This remarkable diversity depends on a delicate partnership between corals and tiny algae that live inside their tissues. The algae produce sugars through photosynthesis, and the corals, in return, provide shelter and nutrients. However, when water temperatures rise even slightly, the corals expel their algae and turn white. Although bleached corals can recover, repeated events leave them increasingly vulnerable to disease.",
-  "blanks": [
-    { "word": "remarkable", "prefix_length": 3, "category": "vocabulary", "note": "Adjective before 'diversity'; 'rem-' with 7 letters only fits 'remarkable' in this context." },
-    { "word": "depends", "prefix_length": 3, "category": "collocation", "note": "Fixed pattern 'depend on'; third-person -s agrees with 'diversity'." },
-    { "word": "between", "prefix_length": 2, "category": "function_word", "note": "'a partnership between A and B' requires 'between'." },
-    { "word": "inside", "prefix_length": 2, "category": "function_word", "note": "Preposition of place; 'in-' + 4 letters before 'their tissues'." },
-    { "word": "through", "prefix_length": 3, "category": "collocation", "note": "'produce X through a process' expresses the means." },
-    { "word": "return", "prefix_length": 2, "category": "collocation", "note": "Fixed phrase 'in return' signals a reciprocal action." },
-    { "word": "However", "prefix_length": 3, "category": "function_word", "note": "Contrast connector introducing the problem after the positive description." },
-    { "word": "expel", "prefix_length": 2, "category": "vocabulary", "note": "Transitive verb meaning 'force out'; matches the corals losing their algae." },
-    { "word": "Although", "prefix_length": 3, "category": "function_word", "note": "Concessive conjunction: recovery is possible, but repeated events harm them." },
-    { "word": "increasingly", "prefix_length": 3, "category": "morphology", "note": "Adverb form (-ly) needed to modify the adjective 'vulnerable'." }
-  ]
+  "paragraph": "Coral reefs cover less than one percent of the ocean floor, yet they support about a quarter of all marine species. This remarkable diversity depends on a close partnership between corals and tiny organisms that live inside their tissues. These microscopic residents produce sugars through photosynthesis, and the corals, in return, provide shelter and nutrients. However, when water temperatures rise even slightly, the corals expel their algae and turn white. Although bleached reefs can recover, repeated events leave them increasingly vulnerable to disease."
 }
