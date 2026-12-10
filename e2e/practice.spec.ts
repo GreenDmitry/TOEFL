@@ -78,11 +78,12 @@ async function item(taskType: string) {
   return data!;
 }
 
-test("hub lists Phase 2 task types and future ones as coming soon", async ({ page }) => {
+test("hub lists every section's task types, Speaking included", async ({ page }) => {
   await loginOk(page);
   await page.goto("/practice");
   await expect(page.getByRole("link", { name: /Complete the Words/ })).toBeVisible();
-  await expect(page.getByText("Coming in Phase 4").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Listen and Repeat/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Take an Interview/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate new exercise" }).first()).toBeVisible();
 });
 

@@ -8,6 +8,7 @@ import type { ResponseRow } from "@/lib/practice/history";
 import { WritingFeedback, type WritingScoreView } from "./writing-feedback";
 import { ListeningContent } from "@/lib/bank/tasks/listening";
 import { ListeningAudio } from "./listening-audio";
+import { SpeakingReview } from "../speaking/review";
 
 /** Read-only review of one past response: the task, your answer, the key and explanations (plan §5.8). */
 export function ReviewItem({ r }: { r: ResponseRow }) {
@@ -23,6 +24,7 @@ export function ReviewItem({ r }: { r: ResponseRow }) {
       {t === "build_a_sentence" && <BasReview r={r} />}
       {(t === "write_email" || t === "write_academic_discussion") && <WritingReview r={r} />}
       {r.item.section === "listening" && <ListeningReview r={r} />}
+      {r.item.section === "speaking" && <SpeakingReview r={r} />}
     </section>
   );
 }

@@ -99,6 +99,19 @@ export const CATEGORY_LABELS: Record<string, string> = {
   writing_register: "Register & tone",
   writing_cohesion: "Cohesion & linking",
   writing_other: "Other writing errors",
+  speaking_repeat: "Repeating sentences (Listen and Repeat)",
+  speaking_article: "Articles (speaking)",
+  speaking_verb_tense: "Verb tenses (speaking)",
+  speaking_subject_verb_agreement: "Subject–verb agreement (speaking)",
+  speaking_preposition: "Prepositions (speaking)",
+  speaking_word_choice: "Word choice (speaking)",
+  speaking_collocation: "Collocations (speaking)",
+  speaking_word_form: "Word forms (speaking)",
+  speaking_plural: "Plurals (speaking)",
+  speaking_sentence_structure: "Sentence structure (speaking)",
+  speaking_register: "Register (speaking)",
+  speaking_cohesion: "Linking ideas (speaking)",
+  speaking_other: "Other speaking errors",
 };
 
 export const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c.replace(/_/g, " ");

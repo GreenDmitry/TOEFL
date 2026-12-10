@@ -9,7 +9,7 @@ import { PageHeader, Pill, SECTION_STYLE, buttonClass } from "@/components/ui";
 import { GenerateDialog } from "@/components/practice/generate-dialog";
 import { PausedBanner } from "@/components/practice/paused-banner";
 
-const PHASE_OF: Record<string, number> = { speaking: 4 };
+const PHASE_OF: Record<string, number> = {};
 
 /** Practice hub: every section with its task types, bank stock, and on-demand generation. */
 export default function PracticePage() {
