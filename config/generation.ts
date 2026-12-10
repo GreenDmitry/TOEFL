@@ -9,7 +9,7 @@ import type { TaskType } from "@config/exam";
 export type Effort = "low" | "medium" | "high";
 
 /** Tasks without an answer key: the reviewer only checks the prompt's quality. */
-export const OPEN_TASKS: readonly TaskType[] = ["write_email", "write_academic_discussion"];
+export const OPEN_TASKS: readonly TaskType[] = ["write_email", "write_academic_discussion", "listen_and_repeat", "take_an_interview"];
 
 const envEffort = (v: string | undefined): Effort | undefined => (v === "low" || v === "medium" || v === "high" ? v : undefined);
 

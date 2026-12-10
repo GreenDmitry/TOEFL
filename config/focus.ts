@@ -111,6 +111,26 @@ export const FOCUS_SPECS: Record<string, FocusSpec> = {
   },
 };
 
+// Speaking: grammar/vocabulary errors are drilled like the same errors in writing;
+// repeating errors with Listen and Repeat.
+for (const k of Object.keys(FOCUS_SPECS).filter((x) => x.startsWith("writing_") && x !== "writing_register")) {
+  FOCUS_SPECS[k.replace("writing_", "speaking_")] = FOCUS_SPECS[k];
+}
+FOCUS_SPECS.speaking_repeat = {
+  label: "Repeating sentences",
+  taskType: "listen_and_repeat",
+  instruction: "FOCUS: make the longer sentences rich in linking words and relative clauses, the structures hardest to hold in memory.",
+  score: always,
+  minScore: 1,
+};
+FOCUS_SPECS.speaking_register = {
+  label: "Register (speaking)",
+  taskType: "take_an_interview",
+  instruction: "FOCUS: questions that invite a polite, well-hedged opinion.",
+  score: always,
+  minScore: 1,
+};
+
 export const focusSpec = (category: string | null | undefined): FocusSpec | null =>
   (category && FOCUS_SPECS[category]) || null;
 

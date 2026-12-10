@@ -81,6 +81,30 @@ export const DAILY_LIFE_TOPICS = [
   "a coffee shop loyalty programme",
 ] as const;
 
+/** Take an Interview: everyday-to-abstract themes people can talk about from experience. */
+export const INTERVIEW_TOPICS = [
+  "technology in everyday life",
+  "learning habits and study methods",
+  "travel and new places",
+  "food and cooking",
+  "work, careers and ambitions",
+  "friendship and staying in touch",
+  "city life versus the countryside",
+  "sports and staying active",
+  "music and entertainment",
+  "everyday environmental habits",
+  "online shopping",
+  "public transport and commuting",
+  "volunteering and helping others",
+  "reading habits",
+  "social media and communication",
+  "time management and stress",
+  "working from home",
+  "museums and culture",
+  "learning a foreign language",
+  "hobbies and free time",
+] as const;
+
 import type { TaskType } from "./exam";
 
 export function topicPool(taskType: TaskType): readonly string[] {
@@ -91,7 +115,10 @@ export function topicPool(taskType: TaskType): readonly string[] {
     case "listen_choose_response":
     case "listen_conversation":
     case "listen_announcement":
+    case "listen_and_repeat":
       return DAILY_LIFE_TOPICS;
+    case "take_an_interview":
+      return INTERVIEW_TOPICS;
     default:
       return ACADEMIC_TOPICS;
   }

@@ -5,7 +5,7 @@ import { CATEGORY_LABELS } from "../src/lib/practice/score";
 describe("focus specs", () => {
   it("cover every logged error category", () => {
     for (const cat of Object.keys(CATEGORY_LABELS)) {
-      if (cat === "writing_punctuation" || cat === "writing_other") continue; // drilled where they occurred
+      if (cat === "writing_punctuation" || cat === "writing_other" || cat === "speaking_other") continue; // drilled where they occurred
       expect(FOCUS_SPECS[cat], cat).toBeDefined();
     }
   });

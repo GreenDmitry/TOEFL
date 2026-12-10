@@ -29,6 +29,8 @@ import { McqPlayer } from "./mcq-player";
 import { BasPlayer } from "./bas-player";
 import { WritingPlayer } from "./writing-player";
 import { ListeningPlayer, useReplay } from "./listening-player";
+import { RepeatPlayer } from "../speaking/repeat-player";
+import { InterviewPlayer } from "../speaking/interview-player";
 import { GenerateProgress } from "./generate-progress";
 import type { PlayerProps, PlayerResult } from "./types";
 
@@ -43,6 +45,8 @@ const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = 
   listen_conversation: ListeningPlayer,
   listen_announcement: ListeningPlayer,
   listen_academic_talk: ListeningPlayer,
+  listen_and_repeat: RepeatPlayer,
+  take_an_interview: InterviewPlayer,
 };
 
 const DEFAULT_COUNT: Partial<Record<TaskType, number>> = {
@@ -535,7 +539,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       <p className="border-t border-border pt-3 text-xs text-muted">
         Leaving this page pauses the session — continue later from Practice or History.
       </p>
-      <p className="hidden text-xs text-muted lg:block">
+      <p className={`hidden text-xs text-muted ${spec.section === "speaking" ? "" : "lg:block"}`}>
         Shortcuts: <kbd>1–4</kbd> choose · <kbd>Enter</kbd> check / next
         {spec.section === "listening" && <> · <kbd>Space</kbd> play{replay ? " / pause" : ""}</>}
       </p>

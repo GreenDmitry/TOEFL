@@ -2,6 +2,24 @@
 
 Decisions made with the owner during the build. Newest first.
 
+## 2026-12-10 — Phase 4 (Speaking)
+
+- Task types as in §2: **Listen and Repeat** (7 sentences from one scene, increasing length, each played
+  once) and **Take an Interview** (4 questions, personal → abstract, 45 s each, no preparation).
+  Generated with the cheap generator, reviewed like writing prompts, recorded with TTS (≈ $0.025 per item).
+- Recording in the browser (MediaRecorder; iOS audio session "play-and-record"); recordings are saved
+  privately (`audio/<owner>/responses/…`) for replay in History.
+- Assessment: Azure Pronunciation Assessment via the Speech SDK in the browser with a 10-minute token from
+  `/api/azure/token` (the key stays on the server). Listen and Repeat is scored against the sentence
+  (accuracy, completeness, fluency, prosody → `LISTEN_REPEAT` table); the reference sentence is shown word
+  by word with omitted / mispronounced words marked. The browser reports audio seconds to
+  `/api/speaking/usage` so Azure usage appears in the budget (price is a conservative estimate;
+  the F0 tier is free up to its monthly limit).
+- Interview: Azure (unscripted) measures delivery; the scoring model rates content & language from the
+  transcript in ONE call for all 4 answers (≈ $0.055), with corrections and a band-6 answer per question.
+  Final band = `INTERVIEW` weights; capped at content + 1.5 so fluent but off-topic answers cannot score well.
+- Speaking grammar errors feed Weak spots (`speaking_*`) and are drilled like the same writing errors.
+
 ## 2026-12-07 — Phase 3 (Listening)
 
 - Four task types as in §2; scripts are validated (blind solve from the transcript) BEFORE any audio
