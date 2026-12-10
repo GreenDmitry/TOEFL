@@ -1,0 +1,15 @@
+{
+  "title": "Science museum tour: the fossil hall",
+  "scene": "You are on a tour of the university science museum. Listen to the guide and repeat what she says.",
+  "speaker_role": "Tour guide",
+  "speaker_kind": "staff",
+  "sentences": [
+    "Welcome to the fossil hall.",
+    "Please stay together as we walk.",
+    "These bones were found in a nearby quarry.",
+    "You're welcome to take photos, but please turn off the flash.",
+    "The skeleton in the centre belonged to an animal that lived near the coast.",
+    "Scientists believe it survived by eating plants that grew along the edges of shallow lakes.",
+    "Before we move on to the next room, let me know if anyone has a question about what we've seen so far."
+  ]
+}

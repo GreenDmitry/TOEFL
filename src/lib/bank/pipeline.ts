@@ -186,7 +186,9 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   // ---- 1. generate (static instructions first for prompt caching)
   const sys = loadPrompt("_shared/generate.system.md");
   const spec = loadPrompt(`${o.taskType}/generate.md`);
-  const listeningRules = def.section === "listening" ? loadPrompt("_shared/listening-rules.md") : null;
+  // Section-wide rules for audio tasks (spoken English that survives text-to-speech).
+  const listeningRules =
+    def.section === "listening" ? loadPrompt("_shared/listening-rules.md") : def.section === "speaking" ? loadPrompt("_shared/speaking-rules.md") : null;
   const instructions = [
     sys.body,
     ...(listeningRules ? [listeningRules.body] : []),
