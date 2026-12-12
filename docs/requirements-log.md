@@ -2,6 +2,17 @@
 
 Decisions made with the owner during the build. Newest first.
 
+## 2026-12-14 — AI assistants (ChatGPT / Claude) via MCP
+
+- Read-only MCP server at `/api/mcp` (mcp-handler 2, MCP spec 2026-07-28 + 2025 clients).
+  Tools: get_overview, list_sessions, get_session, get_weak_spots, get_progress, get_vocabulary,
+  get_recent_feedback. Every query is filtered by the owner id from the verified token.
+- Sign-in: our own OAuth 2.1 server (authorization code + PKCE S256, public clients). Clients register
+  dynamically (RFC 7591) or by Client ID Metadata Document; discovery at `/.well-known/…` (RFC 8414 / 9728).
+  The owner logs in with the app's email + password and presses "Allow access". Access tokens last 1 h,
+  refresh tokens 90 days with rotation; tokens are stored only as SHA-256 hashes.
+- Settings → AI assistants: server address, setup steps, connected assistants with Disconnect (revokes at once).
+
 ## 2026-12-10 — Phase 4 (Speaking)
 
 - Task types as in §2: **Listen and Repeat** (7 sentences from one scene, increasing length, each played

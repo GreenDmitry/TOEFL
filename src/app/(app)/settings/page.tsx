@@ -6,6 +6,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { InstallHint } from "@/components/install-hint";
 import { BankPanel } from "@/components/bank-panel";
 import { LimitsCard } from "@/components/limits-card";
+import { AiAssistantsCard } from "@/components/ai-assistants-card";
 import { useReplay } from "@/components/practice/listening-player";
 import { setReplayPref } from "@/lib/audio/client";
 import { useProfile } from "@/lib/hooks/use-profile";
@@ -209,6 +210,7 @@ export default function SettingsPage() {
         </Card>
 
         <LimitsCard profile={profile} usage={usage} save={save} onSaved={reloadUsage} />
+        <AiAssistantsCard />
 
         <BankPanel />
 

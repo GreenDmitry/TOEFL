@@ -10,7 +10,9 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/public-env";
  * - redirects signed-out (or non-owner) page requests to /login,
  * - rejects signed-out /api calls early (route handlers re-check everything).
  */
-const PUBLIC_PATHS = ["/login", "/~offline"];
+const PUBLIC_PATHS = ["/login", "/~offline", "/.well-known"];
+/** API routes that authenticate on their own (OAuth for AI assistants), or are public discovery documents. */
+const PUBLIC_API = ["/api/mcp", "/api/oauth/metadata", "/api/oauth/resource", "/api/oauth/register", "/api/oauth/token"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -37,6 +39,7 @@ export async function proxy(request: NextRequest) {
   const owner = signedIn && isOwnerEmail(claims?.email as string | undefined, cleanEnv(process.env.OWNER_EMAIL));
   const { pathname } = request.nextUrl;
 
+  if (PUBLIC_API.includes(pathname)) return response;
   if (pathname.startsWith("/api/")) {
     if (!signedIn) return NextResponse.json({ status: 401, error: "unauthenticated" }, { status: 401 });
     if (!owner) return NextResponse.json({ status: 403, error: "forbidden" }, { status: 403 });
@@ -48,7 +51,8 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = signedIn ? "?error=not_owner" : "";
-    if (!signedIn && pathname !== "/") url.searchParams.set("next", pathname);
+    // keep the query too: the AI-assistant consent page needs its OAuth parameters back after login
+    if (!signedIn && pathname !== "/") url.searchParams.set("next", pathname + request.nextUrl.search);
     const redirect = NextResponse.redirect(url);
     // keep refreshed/cleared auth cookies on the redirect
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
