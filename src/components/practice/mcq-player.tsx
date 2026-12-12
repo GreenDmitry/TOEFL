@@ -16,7 +16,7 @@ const QTYPE: Record<string, string> = {
 };
 
 /** Reading — Daily Life / Academic Passage: text + MCQ set. Keys 1–4 choose, Enter moves on. */
-export function McqPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function McqPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const content = McqContent.parse(item.content);
   const key = McqKey.parse(item.answer_key);
   const expl = McqExplanation.safeParse(item.explanation);
@@ -169,7 +169,7 @@ export function McqPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
         {!result ? (
           <div className="flex items-center gap-3">
             <button className={buttonClass.primary} onClick={submit} disabled={answered === 0}>
-              Check answers
+              {exam ? "Submit & continue" : "Check answers"}
             </button>
             <span className="text-xs text-muted">
               {answered} / {content.questions.length} answered · keys 1–4, Enter

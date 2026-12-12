@@ -30,7 +30,7 @@ export interface RepeatSentenceResult {
  * repeats it; Azure scores accuracy, completeness, fluency and prosody against
  * the sentence. Recordings are saved for replay in History.
  */
-export function RepeatPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function RepeatPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const c = RepeatContent.parse(item.content);
   const [phase, setPhase] = useState<Phase>("intro");
   const [i, setI] = useState(0);
@@ -44,6 +44,7 @@ export function RepeatPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
   const left = useCountdown(limit, phase === "speak", i);
 
   useEffect(() => () => audio.current?.close(), []);
+  void exam; // same flow in exams: Azure scores each sentence; the runner hides the result
   const readLevel = useCallback(() => audio.current?.level() ?? 0, []);
 
   const run = async () => {

@@ -2,6 +2,22 @@
 
 Decisions made with the owner during the build. Newest first.
 
+## 2026-12-14 — Phase 5: adaptive practice and exams
+
+- Practice "Auto" level (Elo): skill estimate per task type, ~70 % expected success, items calibrate
+  themselves; "How Auto works" note under the level picker.
+- Exams in two modes, both with a "How it works" note generated from config numbers:
+  - Adaptive: Reading/Listening module 1 at C1; ≥ 60 % → harder module 2 (C2, can reach 6),
+    otherwise easier (B2, capped at 4.5); Writing/Speaking at C1.
+  - Manual B2 / C1 / C2: every task at that level; B2 reports at most 4.5 (easier table),
+    C1 the standard table, C2 the harder table.
+- Scope: full test, one section, or one task type (×N); timed (section clocks) or untimed.
+- Missing untouched tasks: always ask — generate the missing ones (cost/time shown), use seen
+  ones, or generate up to N and fill the rest with seen ones.
+- Exam mode: no feedback, audio once, no dictionary; Writing and Interview rated in the
+  background; progress saved after every answer (Save & exit / Continue); report with section
+  bands, the route taken, results by task; Retake; library with rename/archive.
+
 ## 2026-12-14 — AI assistants (ChatGPT / Claude) via MCP
 
 - Read-only MCP server at `/api/mcp` (mcp-handler 2, MCP spec 2026-07-28 + 2025 clients).

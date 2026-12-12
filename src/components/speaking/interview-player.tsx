@@ -30,7 +30,7 @@ export interface InterviewAnswer {
  * 45 s (no preparation). Azure measures delivery (unscripted), the scoring
  * model rates content and language from the transcript.
  */
-export function InterviewPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function InterviewPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const c = InterviewContent.parse(item.content);
   const [phase, setPhase] = useState<Phase>("intro");
   const [q, setQ] = useState(0);
@@ -92,6 +92,17 @@ export function InterviewPlayer({ item, onSubmit, onNext, isLast }: PlayerProps)
       const res = await Promise.all(jobs);
       void logSpeechUsage(seconds, "speaking.interview");
       setAnswers(res);
+      const payload = res.map(({ transcript, scores, wpm, longPauses, durationSec }) => ({ transcript, scores, wpm, longPauses, durationSec }));
+      if (exam) {
+        // exam: no waiting for the rating; the runner scores it in the background
+        await onSubmit({
+          userAnswer: { recordings: res.map((r) => r.recording), transcripts: res.map((r) => r.transcript) },
+          score: { correct: 0, total: 0, marks: [], errors: [] },
+          scores: { pending: true, answers: payload },
+          feedback: { delivery: res.map(({ scores, wpm, longPauses, durationSec, recording }) => ({ scores, wpm, longPauses, durationSec, recording })) },
+        });
+        return;
+      }
       const resp = await fetch("/api/speaking/score", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

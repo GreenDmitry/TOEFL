@@ -10,7 +10,7 @@ import { NextButton } from "./next-button";
  * Writing — Build a Sentence: tap a tile to place it, tap a placed tile to
  * remove it; on desktop placed tiles can also be dragged to reorder.
  */
-export function BasPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function BasPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const content = BasContent.parse(item.content);
   const key = BasKey.parse(item.answer_key);
   const expl = BasExplanation.safeParse(item.explanation);
@@ -91,7 +91,7 @@ export function BasPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
       {!result ? (
         <div className="flex gap-3">
           <button className={buttonClass.primary} onClick={submit} disabled={!placed.length}>
-            Check
+            {exam ? "Submit & continue" : "Check"}
           </button>
           <button className={buttonClass.ghost} onClick={() => setPlaced([])} disabled={!placed.length}>
             Clear

@@ -8,6 +8,8 @@ import { Icon } from "@/components/icons";
 import { PageHeader, Pill, SECTION_STYLE, buttonClass } from "@/components/ui";
 import { GenerateDialog } from "@/components/practice/generate-dialog";
 import { PausedBanner } from "@/components/practice/paused-banner";
+import { backfillSkills, type Skills } from "@/lib/adaptive/skill-client";
+import { viewOf } from "@/lib/adaptive/skill";
 
 const PHASE_OF: Record<string, number> = {};
 
@@ -15,8 +17,10 @@ const PHASE_OF: Record<string, number> = {};
 export default function PracticePage() {
   const [stock, setStock] = useState<Record<string, Record<string, number>> | null>(null);
   const [dialog, setDialog] = useState<Section | null>(null);
+  const [skills, setSkills] = useState<Skills>(new Map());
   useEffect(() => {
     fetchStock().then(setStock).catch(() => setStock({}));
+    backfillSkills().then(setSkills).catch(() => {});
   }, []);
 
   return (
@@ -58,6 +62,8 @@ export default function PracticePage() {
                 {taskTypesForSection(section).map((t) => {
                   const ready = PHASE2_TASK_TYPES.includes(t);
                   const s = stock?.[t] ?? {};
+                  const sk = skills.get(t);
+                  const v = sk && sk.n > 0 ? viewOf(sk) : null;
                   const row = (
                     <div className={`flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 ${ready ? "transition-colors group-hover:bg-surface-2" : "opacity-55"}`}>
                       <div className="min-w-0 flex-1">
@@ -73,6 +79,14 @@ export default function PracticePage() {
                           ))}
                         </div>
                       ) : null}
+                      {v && (
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${v.calibrating ? "bg-surface-2 text-muted" : "bg-accent-soft text-accent"}`}
+                          title={v.calibrating ? "Your level estimate is still calibrating" : "Your estimated level for this task"}
+                        >
+                          ≈ {v.level}
+                        </span>
+                      )}
                       {ready && <Icon name="chevron" className="size-4 shrink-0 text-muted" />}
                     </div>
                   );

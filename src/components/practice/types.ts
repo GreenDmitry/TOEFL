@@ -16,4 +16,6 @@ export interface PlayerProps {
   /** Called when the user moves on after reading the feedback. */
   onNext: () => void;
   isLast: boolean;
+  /** Exam mode: no feedback (the runner moves on at once), audio once, rated tasks scored later. */
+  exam?: boolean;
 }

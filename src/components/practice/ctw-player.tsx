@@ -7,7 +7,7 @@ import type { PlayerProps } from "./types";
 import { NextButton } from "./next-button";
 
 /** Reading — Complete the Words: inline inputs, auto-advance, case-insensitive check. */
-export function CtwPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function CtwPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const content = CtwContent.parse(item.content);
   const key = CtwKey.parse(item.answer_key);
   const expl = CtwExplanation.safeParse(item.explanation);
@@ -75,7 +75,7 @@ export function CtwPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
       {!result ? (
         <div className="mt-6 flex items-center gap-3">
           <button className={buttonClass.primary} onClick={submit}>
-            Check answers
+            {exam ? "Submit & continue" : "Check answers"}
           </button>
           <span className="text-xs text-muted">{values.filter(Boolean).length} / {blanks.length} filled · Enter to check</span>
         </div>
