@@ -124,7 +124,7 @@ export default function HistoryPage() {
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          <span className="tabular block text-sm font-semibold">{result ?? "—"}</span>
+                          {result && <span className="tabular block text-sm font-semibold">{result}</span>}
                           {pct !== null && <span className="tabular text-xs text-muted">{pct}%</span>}
                         </span>
                       </Link>
