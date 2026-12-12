@@ -22,7 +22,7 @@ interface Hit {
 const WORD_CHAR = /[A-Za-z'’-]/;
 const BLOCKED = "button, a, input, textarea, select, label, [role=radio], [role=button], [role=checkbox], [contenteditable], [data-no-lookup]";
 
-function wordAtPoint(x: number, y: number): { word: string; text: string; index: number } | null {
+function wordAtPoint(x: number, y: number): { word: string; text: string; index: number; range: Range } | null {
   const doc = document as Document & {
     caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
     caretRangeFromPoint?: (x: number, y: number) => Range | null;
@@ -48,13 +48,29 @@ function wordAtPoint(x: number, y: number): { word: string; text: string; index:
   let e = offset;
   while (s > 0 && WORD_CHAR.test(text[s - 1])) s--;
   while (e < text.length && WORD_CHAR.test(text[e])) e++;
-  const word = text.slice(s, e).replace(/^['’-]+|['’-]+$/g, "");
+  while (s < e && /['’-]/.test(text[s])) s++;
+  while (e > s && /['’-]/.test(text[e - 1])) e--;
+  const word = text.slice(s, e);
   if (word.length < 2 || !/[A-Za-z]/.test(word)) return null;
+  const range = document.createRange();
+  range.setStart(node, s);
+  range.setEnd(node, e);
   // the sentence comes from the whole lookup container, not just this text node
   const container = (node.parentElement?.closest("[data-lookup]") as HTMLElement | null) ?? node.parentElement;
   const full = container?.innerText ?? text;
   const at = full.indexOf(text.slice(Math.max(0, s - 20), e + 20));
-  return { word, text: full, index: at >= 0 ? at + Math.min(20, s) : 0 };
+  return { word, text: full, index: at >= 0 ? at + Math.min(20, s) : 0, range };
+}
+
+type HighlightRegistry = { set: (name: string, h: unknown) => void; delete: (name: string) => void };
+const registry = () => (globalThis as unknown as { CSS?: { highlights?: HighlightRegistry } }).CSS?.highlights;
+/** Marks the looked-up word (CSS Custom Highlight API; silently skipped where unsupported). */
+function highlight(range: Range | null) {
+  const reg = registry();
+  const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+  if (!reg || !H) return;
+  if (range) reg.set("lookup-word", new H(range));
+  else reg.delete("lookup-word");
 }
 
 export function LookupProvider({ children }: { children: ReactNode }) {
@@ -69,6 +85,7 @@ export function LookupProvider({ children }: { children: ReactNode }) {
       if (window.getSelection()?.toString().trim()) return; // the user is selecting text
       const w = wordAtPoint(e.clientX, e.clientY);
       if (!w) return;
+      highlight(w.range);
       setHit({ word: w.word, context: sentenceAround(w.text, w.index), source: zone.dataset.lookup || null, x: e.clientX, y: e.clientY });
     };
     document.addEventListener("click", onClick);
@@ -77,6 +94,9 @@ export function LookupProvider({ children }: { children: ReactNode }) {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- close the card when the page changes
   useEffect(() => setHit(null), [path]);
+  useEffect(() => {
+    if (!hit) highlight(null);
+  }, [hit]);
 
   return (
     <>
@@ -88,13 +108,14 @@ export function LookupProvider({ children }: { children: ReactNode }) {
 
 function LookupCard({ hit, onClose }: { hit: Hit; onClose: () => void }) {
   const [entry, setEntry] = useState<WordEntry | null>(null);
+  const [partial, setPartial] = useState<Partial<WordEntry>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<"no" | "saving" | "yes">("no");
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
-    lookupWord(hit.word, hit.context).then(async (r) => {
+    lookupWord(hit.word, hit.context, (p) => alive && setPartial(p)).then(async (r) => {
       if (!alive) return;
       if (!r.ok) return setError(r.message);
       setEntry(r.entry);
@@ -113,6 +134,7 @@ function LookupCard({ hit, onClose }: { hit: Hit; onClose: () => void }) {
     };
   }, [hit, onClose]);
 
+  const v: Partial<WordEntry> = entry ?? partial;
   // near the word on desktop, bottom sheet on phones
   const wide = typeof window !== "undefined" && window.innerWidth >= 640;
   const style = wide
@@ -133,42 +155,43 @@ function LookupCard({ hit, onClose }: { hit: Hit; onClose: () => void }) {
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-lg font-semibold leading-tight">
-            {entry?.headword ?? hit.word}
-            {entry && <span className="ml-2 text-xs font-normal text-muted">{entry.part_of_speech}</span>}
+            {v.headword ?? hit.word}
+            {v.part_of_speech && <span className="ml-2 text-xs font-normal text-muted">{v.part_of_speech}</span>}
           </p>
-          {entry && (
+          {v.ipa && (
             <p className="text-xs text-muted">
-              {entry.ipa} · {entry.level}
+              {v.ipa}
+              {v.level ? ` · ${v.level}` : ""}
             </p>
           )}
         </div>
-        {entry && (
-          <button className="rounded-lg px-2 py-1 text-muted hover:text-fg" onClick={() => speak(entry.headword)} aria-label="Pronounce">
-            🔊
-          </button>
-        )}
+        <button className="rounded-lg px-2 py-1 text-muted hover:text-fg" onClick={() => speak(v.headword ?? hit.word)} aria-label="Pronounce">
+          🔊
+        </button>
         <button className="rounded-lg px-2 py-1 text-muted hover:text-fg" onClick={onClose} aria-label="Close dictionary">
           ✕
         </button>
       </div>
-      {!entry && !error && <div className="h-24 animate-pulse rounded-xl bg-surface-2" />}
       {error && <p className="text-bad">{error}</p>}
-      {entry && (
+      {!error && (
         <div className="space-y-2">
-          <p>{entry.definition}</p>
-          {entry.in_context && <p className="text-xs text-muted">{entry.in_context}</p>}
-          <p className="font-medium">🇷🇺 {entry.translation_ru}</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
-            {entry.examples.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ul>
-          {entry.collocations.length > 0 && <p className="text-xs text-muted">Collocations: {entry.collocations.join(" · ")}</p>}
+          {v.translation_ru ? <p className="font-medium">🇷🇺 {v.translation_ru}</p> : <div className="h-5 w-40 animate-pulse rounded bg-surface-2" />}
+          {v.definition ? <p>{v.definition}</p> : <div className="h-10 animate-pulse rounded bg-surface-2" />}
+          {v.in_context && <p className="text-xs text-muted">{v.in_context}</p>}
+          {v.examples && (
+            <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
+              {v.examples.map((x, i) => (
+                <li key={i}>{x}</li>
+              ))}
+            </ul>
+          )}
+          {!!v.collocations?.length && <p className="text-xs text-muted">Collocations: {v.collocations.join(" · ")}</p>}
           <div className="flex items-center gap-3 pt-1">
             <button
               className={`${buttonClass.primary} px-3 py-1.5 text-xs`}
-              disabled={saved !== "no"}
+              disabled={!entry || saved !== "no"}
               onClick={async () => {
+                if (!entry) return;
                 setSaved("saving");
                 try {
                   await addToVocab(entry, hit.context, hit.source);
@@ -181,7 +204,7 @@ function LookupCard({ hit, onClose }: { hit: Hit; onClose: () => void }) {
             >
               {saved === "yes" ? "✓ In your vocabulary" : saved === "saving" ? "Saving…" : "+ Add to Vocabulary"}
             </button>
-            <a href={CAMBRIDGE_URL(entry.headword)} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+            <a href={CAMBRIDGE_URL(v.headword ?? hit.word)} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
               Cambridge ↗
             </a>
           </div>

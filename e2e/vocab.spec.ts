@@ -89,6 +89,8 @@ test("tap a word → meaning in context → Add to Vocabulary", async ({ page })
   await expect(page.getByText("Question 1 ·")).toBeVisible();
   await tapWord(page, "bookings");
   const card = page.getByRole("dialog", { name: /Dictionary/ });
+  // the tapped word is highlighted while its card is open
+  await expect.poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, unknown> }).highlights.has("lookup-word"))).toBe(true);
   await expect(card.getByText("бронирование")).toBeVisible();
   expect(body!.term).toBe("bookings");
   expect(body!.context).toMatch(/bookings/); // the sentence goes with the word
@@ -100,6 +102,26 @@ test("tap a word → meaning in context → Add to Vocabulary", async ({ page })
   // answer options never trigger a lookup
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, unknown> }).highlights.has("lookup-word"))).toBe(false);
+});
+
+test("streamed lookup: the translation appears before the rest of the entry", async ({ page }) => {
+  await page.route("**/api/vocab/lookup", async (r) => {
+    const lines = [
+      { partial: { headword: "booking", translation_ru: "бронирование" } },
+      { partial: { headword: "booking", translation_ru: "бронирование", part_of_speech: "noun", definition: ENTRY.definition } },
+      { entry: ENTRY, cached: false },
+    ];
+    await r.fulfill({ status: 200, headers: { "content-type": "application/x-ndjson" }, body: lines.map((l) => JSON.stringify(l)).join("\n") + "\n" });
+  });
+  await loginOk(page);
+  await page.goto(`/practice/read_daily_life?item=${itemId}`);
+  await expect(page.getByText("Question 1 ·")).toBeVisible();
+  await tapWord(page, "bookings");
+  const card = page.getByRole("dialog", { name: /Dictionary/ });
+  await expect(card.getByText("бронирование")).toBeVisible();
+  await expect(card.getByText(ENTRY.definition)).toBeVisible();
+  await expect(card.getByRole("button", { name: /Add to Vocabulary|In your vocabulary/ })).toBeVisible();
 });
 
 test("practice: English → Russian (choose), Russian → English (type), mastery updates", async ({ page }) => {

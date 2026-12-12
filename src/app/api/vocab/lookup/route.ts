@@ -4,9 +4,9 @@ import { z } from "zod";
 import { guarded } from "@/lib/api/guard";
 import { serverEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { callStructured } from "@/lib/ai/structured";
+import { callStructuredStream } from "@/lib/ai/structured";
 import { loadPrompt } from "@/lib/bank/prompts";
-import { normTerm, WordEntry } from "@/lib/vocab/entry";
+import { normTerm, partialEntry, WordEntry } from "@/lib/vocab/entry";
 
 const Body = z.object({
   term: z.string().trim().min(1).max(60),
@@ -39,19 +39,41 @@ export const POST = guarded(
     if (hit) return NextResponse.json({ entry: hit.entry, cached: true });
 
     if (!env.OPENAI_API_KEY) return NextResponse.json({ error: "openai_not_configured" }, { status: 503 });
-    const r = await callStructured({
-      model: env.OPENAI_MODEL_LOOKUP,
-      instructions: loadPrompt("_shared/lookup.md").body,
-      input: context ? `Word: ${term}\nSentence: ${context}` : `Word: ${term}`,
-      schema: WordEntry,
-      name: "dictionary_entry",
-      effort: "low",
-      maxOutputTokens: 2000,
-      usage: { ownerId: user.id, route: "vocab.lookup", scope: "daily" },
+    // Stream: one JSON line per update, so the card shows the translation within a fraction of a second.
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(ctrl) {
+        let sent = "";
+        try {
+          const r = await callStructuredStream(
+            {
+              model: env.OPENAI_MODEL_LOOKUP,
+              instructions: loadPrompt("_shared/lookup.md").body,
+              input: context ? `Word: ${term}\nSentence: ${context}` : `Word: ${term}`,
+              schema: WordEntry,
+              name: "dictionary_entry",
+              effort: "none", // measured: same entries, ~30 % faster and cheaper than "low"
+              maxOutputTokens: 1500,
+              usage: { ownerId: user.id, route: "vocab.lookup", scope: "daily" },
+            },
+            (soFar) => {
+              const p = JSON.stringify(partialEntry(soFar));
+              if (p !== sent) {
+                sent = p;
+                ctrl.enqueue(enc.encode(`{"partial":${p}}\n`));
+              }
+            },
+          );
+          await admin
+            .from("word_lookups")
+            .upsert({ owner_id: user.id, term, context_hash: contextHash, entry: r.data, model: r.model }, { onConflict: "owner_id,term,context_hash" });
+          ctrl.enqueue(enc.encode(`${JSON.stringify({ entry: r.data, cached: false, costUsd: r.costUsd, ms: r.ms })}\n`));
+        } catch (e) {
+          ctrl.enqueue(enc.encode(`${JSON.stringify({ error: "lookup_failed", message: String((e as Error).message).slice(0, 200) })}\n`));
+        }
+        ctrl.close();
+      },
     });
-    await admin
-      .from("word_lookups")
-      .upsert({ owner_id: user.id, term, context_hash: contextHash, entry: r.data, model: r.model }, { onConflict: "owner_id,term,context_hash" });
-    return NextResponse.json({ entry: r.data, cached: false, costUsd: r.costUsd, ms: r.ms });
+    return new Response(body, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
   },
 );

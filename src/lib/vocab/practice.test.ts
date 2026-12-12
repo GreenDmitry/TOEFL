@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { VocabRow } from "./client";
 import { applyAnswer, buildExercise, checkTyped, gapped, masteryLabel, masteryOf, selectCards } from "./practice";
-import { normTerm, sentenceAround } from "./entry";
+import { normTerm, partialEntry, sentenceAround } from "./entry";
 
 const card = (term: string, ru: string, extra: Partial<VocabRow> = {}): VocabRow => ({
   id: term,
@@ -76,5 +76,15 @@ describe("vocabulary practice", () => {
     expect(normTerm("“Mitigated,”")).toBe("mitigated");
     const t = "Cities are warm. Trees can mitigate heat in summer. Roofs help too.";
     expect(sentenceAround(t, t.indexOf("mitigate"))).toBe("Trees can mitigate heat in summer.");
+  });
+});
+
+describe("streamed lookup", () => {
+  it("shows completed fields while the rest is still arriving", () => {
+    const t = '{"headword":"mitigate","translation_ru":"смягчать","part_of_speech":"verb","ipa":"/ˈmɪt';
+    expect(partialEntry(t)).toEqual({ headword: "mitigate", translation_ru: "смягчать", part_of_speech: "verb" });
+    const t2 = t + 'ɪɡeɪt/","definition":"to make \\"less\\" bad","in_context":"","examples":["One.","Two."],"collocations":["mitigate ri';
+    expect(partialEntry(t2)).toMatchObject({ ipa: "/ˈmɪtɪɡeɪt/", definition: 'to make "less" bad', examples: ["One.", "Two."] });
+    expect(partialEntry(t2).collocations).toBeUndefined();
   });
 });

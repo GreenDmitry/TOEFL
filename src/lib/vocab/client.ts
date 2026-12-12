@@ -1,6 +1,7 @@
 "use client";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { NEW_CARD, toDateString } from "@/lib/adaptive/srs";
+import { loadClips } from "@/lib/audio/client";
 import { normTerm, type WordEntry } from "./entry";
 
 export interface VocabRow {
@@ -30,18 +31,42 @@ export const VOCAB_COLUMNS =
 
 export type LookupResult = { ok: true; entry: WordEntry; cached: boolean } | { ok: false; message: string };
 
-export async function lookupWord(term: string, context: string): Promise<LookupResult> {
+/** Looks a word up; `onPartial` receives fields as they stream in (cached words arrive at once). */
+export async function lookupWord(term: string, context: string, onPartial?: (p: Partial<WordEntry>) => void): Promise<LookupResult> {
   const res = await fetch("/api/vocab/lookup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ term, context }),
   }).catch(() => null);
   if (!res) return { ok: false, message: "No connection." };
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 429) return { ok: false, message: body.error === "budget_exceeded" ? "Today's AI budget is used up." : "Too many lookups — wait a moment." };
-  if (res.status === 422) return { ok: false, message: "That doesn't look like a word." };
-  if (!res.ok) return { ok: false, message: `Lookup failed (${body.error ?? res.status}).` };
-  return { ok: true, entry: body.entry as WordEntry, cached: !!body.cached };
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 429) return { ok: false, message: body.error === "budget_exceeded" ? "Today's AI budget is used up." : "Too many lookups — wait a moment." };
+    if (res.status === 422) return { ok: false, message: "That doesn't look like a word." };
+    return { ok: false, message: `Lookup failed (${body.error ?? res.status}).` };
+  }
+  if (!(res.headers.get("content-type") ?? "").includes("ndjson")) {
+    const body = await res.json();
+    return { ok: true, entry: body.entry as WordEntry, cached: !!body.cached };
+  }
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const msg = JSON.parse(line) as { partial?: Partial<WordEntry>; entry?: WordEntry; error?: string };
+      if (msg.partial) onPartial?.(msg.partial);
+      if (msg.entry) return { ok: true, entry: msg.entry, cached: false };
+      if (msg.error) return { ok: false, message: "Lookup failed — try again." };
+    }
+    if (done) return { ok: false, message: "Lookup was interrupted — try again." };
+  }
 }
 
 export async function findVocab(term: string): Promise<VocabRow | null> {
@@ -70,6 +95,7 @@ export async function addToVocab(entry: WordEntry, context: string, source: stri
     : sb.from("vocab").insert({ ...fields, srs_due: toDateString(new Date()), srs_interval: NEW_CARD.interval, srs_ease: NEW_CARD.ease, reps: 0 });
   const { data, error } = await q.select(VOCAB_COLUMNS).single();
   if (error) throw error;
+  prepareAudio(term);
   return data as VocabRow;
 }
 
@@ -89,13 +115,32 @@ export async function saveReview(id: string, patch: Partial<VocabRow>) {
   if (error) throw error;
 }
 
-/** Free pronunciation with the device's own voice (no AI). */
-export function speak(text: string) {
+let current: HTMLAudioElement | null = null;
+
+/**
+ * Natural pronunciation: the word's recording (made once on the server, then
+ * cached on the device). Falls back to the device voice if offline.
+ */
+export async function speak(text: string) {
   try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.rate = 0.9;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  } catch {}
+    const res = await fetch("/api/vocab/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term: text }) });
+    if (!res.ok) throw new Error(String(res.status));
+    const { path } = (await res.json()) as { path: string };
+    const [buf] = await loadClips([path]);
+    current?.pause();
+    current = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" })));
+    await current.play();
+  } catch {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+}
+
+/** Records the pronunciation in the background (so practice plays it instantly later). */
+export function prepareAudio(term: string) {
+  void fetch("/api/vocab/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term }) }).catch(() => {});
 }
