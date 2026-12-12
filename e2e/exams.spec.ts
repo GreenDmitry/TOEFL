@@ -103,7 +103,9 @@ test("How-it-works notes for both modes; Manual C2 one-task exam runs and report
   await page.getByRole("button", { name: "Create exam" }).click();
   const card = page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2" });
   await expect(card).toBeVisible();
-  await expect(card.getByText("Manual C2")).toBeVisible();
+  // permanent number + hashtags from the content
+  await expect(card.getByText(/^READ-\d{3}$/)).toBeVisible();
+  for (const t of ["#reading", "#read-daily-life", "#c2", "#untimed"]) await expect(card.getByRole("button", { name: t, exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Start Reading" }).click();
   await expect(page.getByText("Module 1 · 1/2")).toBeVisible();
@@ -123,7 +125,7 @@ test("Adaptive Reading: perfect module 1 → harder module 2; bands saved; dicti
   await page.getByRole("radio", { name: "Section" }).click();
   await page.getByLabel("Section", { exact: true }).selectOption("reading");
   await page.getByRole("button", { name: "Create exam" }).click();
-  const card = page.getByRole("listitem").filter({ hasText: /^Reading · Adaptive/ });
+  const card = page.getByRole("listitem").filter({ hasText: /^READ-\d{3}Reading · Adaptive/ });
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Start" }).click();
   await expect(page.getByText(/5 tasks in module 1, then an adaptive module 2/)).toBeVisible();
@@ -168,14 +170,23 @@ test("not enough new tasks: the gap panel offers generate / seen / both", async 
 test("Fresh copy builds the same exam with new tasks; a retake adds a row to the comparison", async ({ page }) => {
   await loginOk(page);
   await page.goto("/exams");
-  const first = page.getByRole("listitem").filter({ hasText: /^Read in Daily Life · C2 · [^f]*$/ }).first();
+  const first = page.getByRole("listitem").filter({ hasText: /^READ-\d{3}Read in Daily Life · C2 · [^·]*#reading#read-daily-life#c2#untimed(?!#fresh)/ }).first();
   await expect(first).toBeVisible();
   await first.getByRole("button", { name: "Fresh copy" }).click();
   // the bank has no unseen C2 tasks → the gap panel asks; take the free option
   await page.getByRole("button", { name: /Use exercises I've seen/ }).click();
   await expect(page.getByRole("button", { name: "Start Reading" })).toBeVisible(); // created and opened
   await page.goto("/exams");
-  await expect(page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2 · fresh ·" }).filter({ visible: true })).toBeVisible();
+  const copy = page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2 · fresh ·" }).filter({ visible: true });
+  await expect(copy).toBeVisible();
+  await expect(copy.getByRole("button", { name: "#fresh-copy" })).toBeVisible();
+  // the copy gets the next READ number
+  const codes = await page.getByText(/^READ-\d{3}$/).filter({ visible: true }).allTextContents();
+  expect(new Set(codes).size).toBe(codes.length);
+  // tag filter: only the fresh copies
+  await page.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name: /^#fresh-copy · \d+$/ }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Adaptive" }).filter({ visible: true })).toHaveCount(0);
+  await page.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name: /^All · / }).click();
 
   // retake the first exam → the report compares both attempts
   await first.getByRole("button", { name: "Retake" }).click();
@@ -200,4 +211,68 @@ test("Diagnostic: rules note, short clocks; Dashboard shows today's plan and pre
   await expect(page.getByText("Today's plan")).toBeVisible();
   await expect(page.getByText(/min\/day/)).toBeVisible();
   await expect(page.locator("li", { hasText: "Reading" }).getByText(/≈ \d\.\d/).first()).toBeVisible(); // predicted band from practice / exams
+});
+
+test("partly failed generation: saved tasks count, the panel shows only what is still missing", async ({ page }) => {
+  const a = admin();
+  const owner = await ownerId();
+  const def = TASKS.read_daily_life!;
+  const built = def.build(def.genSchema.parse(JSON.parse(readFileSync(path.join(process.cwd(), "prompts", "read_daily_life", "exemplar.json"), "utf8"))), SEED);
+  let ok = 0;
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    await new Promise((res) => setTimeout(res, 1500));
+    if (ok < 2) {
+      ok++;
+      const { data } = await a
+        .from("items")
+        .insert({ owner_id: owner, section: "reading", task_type: "read_daily_life", cefr_level: "B2", difficulty: -200, content: built.content, answer_key: built.answer_key, explanation: built.explanation, status: "validated", topic: TOPIC })
+        .select("id")
+        .single();
+      return r.fulfill({ json: { status: "validated", itemId: data!.id, costUsd: 0.01 } });
+    }
+    await r.fulfill({ json: { status: "rejected", costUsd: 0.01, issues: ["weak distractors"] } });
+  });
+  await loginOk(page);
+  await page.goto("/exams");
+  await page.getByRole("radio", { name: "Task type" }).click();
+  await page.getByLabel("Task type").selectOption("read_daily_life");
+  await page.getByLabel("How many").selectOption("8");
+  await page.getByRole("radio", { name: /Manual level/ }).click();
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
+  await page.getByRole("button", { name: "Create exam" }).click();
+  const panel = page.getByRole("region", { name: "Missing tasks" });
+  const head = await panel.getByText(/The bank has \d+ of 8/).textContent();
+  const missing = Number(/(\d+) missing/.exec(head!)![1]);
+  expect(missing).toBeGreaterThan(2);
+  await panel.getByRole("button", { name: /Generate the \d+ missing/ }).click();
+  await expect(page.getByText(/Generating \d+ tasks…/)).toBeVisible();
+
+  // leaving and coming back shows the running generation, not the old gap
+  await page.goto("/history");
+  await page.goto("/exams");
+  await expect(page.getByText(/Generating \d+ tasks…/).filter({ visible: true })).toBeVisible();
+
+  await expect(page.getByText(/2 new tasks were added to the bank and will be used\. \d+ still missing/).filter({ visible: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`The bank has ${8 - missing + 2} of 8 tasks you haven't seen. ${missing - 2} missing:`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`Generate the ${missing - 2} missing`) }).filter({ visible: true })).toBeVisible();
+});
+
+test("OpenAI spend limit: generation stops and says what to do", async ({ page }) => {
+  await page.route("**/api/admin/generate-batch", (r) =>
+    r.fulfill({
+      status: 402,
+      json: { error: "openai_quota_exceeded", message: "The OpenAI spend limit is reached — raise it at platform.openai.com (API keys → spend limit, or Billing), then try again." },
+    }),
+  );
+  await loginOk(page);
+  await page.goto("/exams");
+  await page.getByRole("radio", { name: "Task type" }).click();
+  await page.getByLabel("Task type").selectOption("read_daily_life");
+  await page.getByLabel("How many").selectOption("10");
+  await page.getByRole("radio", { name: /Manual level/ }).click();
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
+  await page.getByRole("button", { name: "Create exam" }).click();
+  await page.getByRole("region", { name: "Missing tasks" }).getByRole("button", { name: /Generate the \d+ missing/ }).click();
+  await expect(page.getByText(/The OpenAI spend limit is reached/).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/still missing \(generation stopped\)/).filter({ visible: true })).toBeVisible();
 });

@@ -1,4 +1,5 @@
 "use client";
+import { backfillCodes, examKind, formatCode, nextSeq } from "./code";
 import type { CefrLevel, Section, TaskType } from "@config/exam";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { bucketKey, type AssemblyPlan, type ExamDifficulty, type ExamRequest, type Inventory, type Slot } from "./assemble";
@@ -9,22 +10,29 @@ export async function loadInventory(slots: Slot[]): Promise<Inventory> {
   const sb = supabaseBrowser();
   const types = [...new Set(slots.map((s) => s.taskType))];
   const levels = [...new Set(slots.map((s) => s.level))];
-  const { data: items, error } = await sb
-    .from("items")
-    .select("id, task_type, cefr_level")
-    .in("task_type", types)
-    .in("cefr_level", levels)
-    .eq("status", "validated")
-    .limit(5000);
-  if (error) throw error;
-  const ids = (items ?? []).map((i) => i.id);
+  // paged: the hosted API returns at most 1000 rows per request
+  const items: { id: string; task_type: string; cefr_level: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb
+      .from("items")
+      .select("id, task_type, cefr_level")
+      .in("task_type", types)
+      .in("cefr_level", levels)
+      .eq("status", "validated")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw error;
+    items.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const ids = items.map((i) => i.id);
   const used = new Set<string>();
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await sb.from("responses").select("item_id").in("item_id", ids.slice(i, i + 300));
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await sb.from("responses").select("item_id").in("item_id", ids.slice(i, i + 100));
     for (const r of data ?? []) used.add(r.item_id as string);
   }
   const inv: Inventory = {};
-  for (const it of items ?? []) {
+  for (const it of items) {
     const k = bucketKey(it.task_type as TaskType, it.cefr_level as CefrLevel);
     const b = (inv[k] ??= { untouched: [], used: [] });
     (used.has(it.id) ? b.used : b.untouched).push(it.id);
@@ -41,7 +49,17 @@ export interface ExamRow {
   difficulty: ExamDifficulty;
   structure: ExamStructure;
   timed: boolean;
-  options: { strategy?: string; seen_items?: number; diagnostic?: boolean; time_scale?: Partial<Record<Section, number>> };
+  options: {
+    strategy?: string;
+    seen_items?: number;
+    diagnostic?: boolean;
+    time_scale?: Partial<Record<Section, number>>;
+    /** permanent number, e.g. FULL-003 (see lib/exam/code.ts) */
+    code?: string;
+    seq?: number;
+    /** code of the exam this is a fresh copy of */
+    copy_of?: string;
+  };
   created_at: string;
   archived: boolean;
 }
@@ -50,7 +68,11 @@ export async function saveExam(o: { title: string; request: ExamRequest; plan: A
   const structure: ExamStructure = {
     slots: o.plan.assignments.map((a) => ({ ...a.slot, items: a.items.map((x) => x.itemId).filter((x): x is string => !!x) })),
   };
-  const { data, error } = await supabaseBrowser()
+  const sb = supabaseBrowser();
+  const kind = examKind({ scope: o.request.scope, difficulty: o.request.difficulty, timed: o.timed, structure, options: o.extra ?? {} });
+  const { data: all } = await sb.from("exams").select("options").limit(5000);
+  const seq = nextSeq(kind, (all ?? []) as { options: ExamRow["options"] }[]);
+  const { data, error } = await sb
     .from("exams")
     .insert({
       title: o.title,
@@ -60,7 +82,7 @@ export async function saveExam(o: { title: string; request: ExamRequest; plan: A
       difficulty: o.request.difficulty,
       structure,
       timed: o.timed,
-      options: { strategy: o.strategy, seen_items: o.plan.summary.used, ...(o.extra ?? {}) },
+      options: { strategy: o.strategy, seen_items: o.plan.summary.used, ...(o.extra ?? {}), code: formatCode(kind, seq), seq },
     })
     .select("id")
     .single();
@@ -69,8 +91,17 @@ export async function saveExam(o: { title: string; request: ExamRequest; plan: A
 }
 
 export async function listExams(): Promise<ExamRow[]> {
-  const { data } = await supabaseBrowser().from("exams").select("*").order("created_at", { ascending: false }).limit(100);
-  return (data ?? []) as ExamRow[];
+  const sb = supabaseBrowser();
+  const { data } = await sb.from("exams").select("*").order("created_at", { ascending: false }).limit(1000);
+  const rows = (data ?? []) as ExamRow[];
+  // exams created before numbering: give them their codes once, in creation order
+  const missing = backfillCodes(rows);
+  for (const m of missing) {
+    const row = rows.find((r) => r.id === m.id)!;
+    row.options = { ...(row.options ?? {}), code: m.code, seq: m.seq };
+    await sb.from("exams").update({ options: row.options }).eq("id", m.id);
+  }
+  return rows;
 }
 
 export async function getExam(id: string): Promise<ExamRow | null> {
@@ -106,7 +137,7 @@ export async function startExamAttempt(exam: ExamRow): Promise<string> {
       exam_id: exam.id,
       mode: exam.options?.diagnostic ? "diagnostic" : exam.scope === "full" ? "mock" : "section",
       section: exam.sections.length === 1 ? exam.sections[0] : null,
-      meta: { kind: "exam", exam_id: exam.id, title: exam.title, difficulty: exam.difficulty, timed: exam.timed },
+      meta: { kind: "exam", exam_id: exam.id, code: exam.options?.code, title: exam.title, difficulty: exam.difficulty, timed: exam.timed },
       progress,
     })
     .select("id")

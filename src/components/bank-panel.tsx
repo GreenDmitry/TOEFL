@@ -168,7 +168,7 @@ export function BankPanel() {
             setMessage(
               body.error === "openai_not_configured"
                 ? "OpenAI is not configured: add OPENAI_API_KEY, OPENAI_MODEL_GENERATE and OPENAI_MODEL_SCORE in Vercel."
-                : `Generation failed (${res.status} ${body.error ?? ""}). Press Fill to retry.`,
+                : (body.message ?? `Generation failed (${res.status} ${body.error ?? ""}). Press Fill to retry.`),
             );
             stop.current = true;
             return;

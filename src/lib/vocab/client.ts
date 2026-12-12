@@ -41,9 +41,9 @@ export async function lookupWord(term: string, context: string, onPartial?: (p: 
   if (!res) return { ok: false, message: "No connection." };
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    if (res.status === 429) return { ok: false, message: body.error === "budget_exceeded" ? "Today's AI budget is used up." : "Too many lookups — wait a moment." };
+    if (res.status === 429) return { ok: false, message: body.error === "budget_exceeded" ? "Today's AI budget is used up." : (body.message ?? "Too many lookups — wait a moment.") };
     if (res.status === 422) return { ok: false, message: "That doesn't look like a word." };
-    return { ok: false, message: `Lookup failed (${body.error ?? res.status}).` };
+    return { ok: false, message: body.message ?? `Lookup failed (${body.error ?? res.status}).` };
   }
   if (!(res.headers.get("content-type") ?? "").includes("ndjson")) {
     const body = await res.json();

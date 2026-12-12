@@ -7,6 +7,7 @@ import { deleteAttempt } from "@/lib/practice/client";
 import { focusSpec } from "@config/focus";
 import { Card, PageHeader, Pill, SECTION_STYLE, buttonClass, inputClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Row = AttemptRow & { progress?: { current_item_id?: string | null } };
 const PAGE = 30;
@@ -28,7 +29,13 @@ export default function HistoryPage() {
   const [busy, setBusy] = useState(false);
   const [shownCount, setShownCount] = useState(PAGE);
   const [today, setToday] = useState<Date | null>(null);
+  /** exam id → code (FULL-003 …), for attempts started before codes existed */
+  const [codes, setCodes] = useState<Record<string, string>>({});
   useEffect(() => {
+    void supabaseBrowser()
+      .from("exams")
+      .select("id, options")
+      .then(({ data }) => setCodes(Object.fromEntries((data ?? []).filter((e) => e.options?.code).map((e) => [e.id, e.options.code as string]))));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the date is read in the browser
     setToday(new Date());
     listAttempts(500).then(setRows).catch(() => setRows([]));
@@ -104,7 +111,8 @@ export default function HistoryPage() {
                   const result =
                     typeof m.band === "number" ? `Band ${m.band.toFixed(1)}` : m.total ? `${m.correct}/${m.total}` : null;
                   const pct = !m.band && m.total ? Math.round(((m.correct ?? 0) / m.total) * 100) : null;
-                  const exam = (r.meta as { kind?: string; title?: string }).kind === "exam" ? (r.meta as { title?: string }) : null;
+                  const exam = (r.meta as { kind?: string }).kind === "exam" ? (r.meta as { title?: string; code?: string; exam_id?: string }) : null;
+                  const code = exam ? (exam.code ?? codes[exam.exam_id ?? ""]) : undefined;
                   const canContinue = r.status === "in_progress" && (!!exam || !!r.progress?.current_item_id);
                   const viewHref = exam ? (r.status === "completed" ? `/exams/report?id=${r.id}` : `/exams/run?id=${r.id}`) : `/history/view?id=${r.id}`;
                   const answered = (m.items ?? 0) > 0;
@@ -122,7 +130,7 @@ export default function HistoryPage() {
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{exam ? exam.title : t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
+                          <span className="block truncate font-medium">{exam ? `${code ? `${code} · ` : ""}${exam.title}` : t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                             {time(r.started_at)}
                             {exam ? ` · ${r.mode === "diagnostic" ? "diagnostic" : "exam"}` : ` · ${m.auto ? "Auto" : m.level}`}

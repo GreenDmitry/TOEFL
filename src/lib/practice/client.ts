@@ -157,7 +157,7 @@ export async function generateOnDemand(r: GenerateRequest): Promise<GenerateOutc
   if (res.status === 429 && body.error === "budget_exceeded")
     return { ok: false, reason: "budget", message: "This month's item-bank budget is used up — raise it in Settings → Limits & AI." };
   if (res.status === 503) return { ok: false, reason: "not_configured", message: "OpenAI is not configured on the server." };
-  if (!res.ok) return { ok: false, reason: "error", message: `Generation failed (${body.error ?? res.status}).` };
+  if (!res.ok) return { ok: false, reason: "error", message: body.message ?? `Generation failed (${body.error ?? res.status}).` };
   if (body.status !== "validated" || !body.itemId)
     return {
       ok: false,
