@@ -106,7 +106,7 @@ export function ListeningPlayer({ item, onSubmit, onNext, isLast }: PlayerProps)
                 className={`rounded-2xl border bg-surface p-4 ${!result && qi === current ? "border-accent" : "border-border"}`}
               >
                 <legend className="sr-only">Question {qi + 1}</legend>
-                <p className="mb-1 text-xs text-muted" onClick={() => setCurrent(qi)}>
+                <p className="mb-1 text-xs text-muted" data-no-lookup onClick={() => setCurrent(qi)}>
                   {c.questions.length > 1 ? `Question ${qi + 1} · ` : ""}
                   {QTYPE[q.type] ?? q.type}
                 </p>

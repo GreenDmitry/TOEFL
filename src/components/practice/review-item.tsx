@@ -14,7 +14,7 @@ import { SpeakingReview } from "../speaking/review";
 export function ReviewItem({ r }: { r: ResponseRow }) {
   const t = r.item.task_type;
   return (
-    <section className="rounded-xl border border-border bg-surface p-5">
+    <section className="rounded-xl border border-border bg-surface p-5" data-lookup={t}>
       <p className="mb-3 text-xs text-muted">
         {TASK_SPECS[t]?.label} · {r.item.cefr_level}
         {r.time_ms ? ` · ${Math.round(r.time_ms / 1000)} s` : ""}

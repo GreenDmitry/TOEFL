@@ -12,6 +12,8 @@ export interface Profile {
   daily_budget_usd: number | null;
   bank_budget_usd: number | null;
   validator_mode: "primary" | "strong" | "both";
+  daily_minutes: number;
+  vocab_mode: "en_ru" | "ru_en" | "definition" | "mixed";
 }
 
 export function useProfile() {

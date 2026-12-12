@@ -13,6 +13,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/exams", label: "Exams", icon: "exam", phase: 5, mobile: true },
   { href: "/history", label: "History", icon: "history", mobile: true },
   { href: "/weak-spots", label: "Weak spots", icon: "target" },
-  { href: "/vocab", label: "Vocabulary", icon: "book", phase: 5 },
+  { href: "/vocab", label: "Vocabulary", icon: "book" },
   { href: "/settings", label: "Settings", icon: "settings", mobile: true },
 ];

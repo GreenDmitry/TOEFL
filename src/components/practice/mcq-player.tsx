@@ -73,7 +73,7 @@ export function McqPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
               className={`rounded-xl border p-4 ${!result && qi === current ? "border-accent" : "border-border"} bg-surface`}
             >
               <legend className="sr-only">Question {qi + 1}</legend>
-              <p className="mb-1 text-xs text-muted">
+              <p className="mb-1 text-xs text-muted" data-no-lookup>
                 Question {qi + 1} · {QTYPE[q.type] ?? q.type}
               </p>
               <p className="mb-3 font-medium">{q.stem}</p>

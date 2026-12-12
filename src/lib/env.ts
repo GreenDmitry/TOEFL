@@ -54,6 +54,8 @@ const ServerEnv = z.object({
   OPENAI_MODEL_REALTIME: optional,
   OPENAI_MODEL_AUDIO_EVAL: optional,
   OPENAI_MODEL_EMBED: z.string().default("text-embedding-3-small"),
+  /** Dictionary lookups (Vocabulary): the cheapest model is plenty. */
+  OPENAI_MODEL_LOOKUP: z.string().default("gpt-6-luna"),
   /** OpenAI processing tier for item generation: flex (50 % cheaper, slower) or default. */
   OPENAI_GENERATE_TIER: z.enum(["flex", "default"]).default("flex"),
   AZURE_SPEECH_KEY: optional,

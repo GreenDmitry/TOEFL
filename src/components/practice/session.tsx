@@ -618,7 +618,9 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         </Card>
       )}
       {phase === "playing" && item && (
-        <Player key={item.id} item={item} onSubmit={onSubmit} onNext={onNext} isLast={index + 1 >= count} />
+        <div data-lookup={item.task_type}>
+          <Player key={item.id} item={item} onSubmit={onSubmit} onNext={onNext} isLast={index + 1 >= count} />
+        </div>
       )}
     </SplitLayout>
   );
