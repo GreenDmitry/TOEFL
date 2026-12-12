@@ -16,6 +16,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // OAuth / MCP discovery documents live under /.well-known (served by API routes).
+  async rewrites() {
+    return [
+      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/oauth/metadata" },
+      { source: "/.well-known/openid-configuration/:path*", destination: "/api/oauth/metadata" },
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/oauth/resource" },
+    ];
+  },
   async headers() {
     return [
       {
