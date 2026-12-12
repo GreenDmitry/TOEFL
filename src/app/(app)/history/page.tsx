@@ -1,25 +1,51 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { TASK_SPECS, type TaskType } from "@config/exam";
+import { SECTION_SPECS, TASK_SPECS, type TaskType } from "@config/exam";
 import { listAttempts, type AttemptRow } from "@/lib/practice/history";
 import { deleteAttempt } from "@/lib/practice/client";
 import { focusSpec } from "@config/focus";
-import { Card, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
+import { Card, PageHeader, Pill, SECTION_STYLE, buttonClass, inputClass } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+type Row = AttemptRow & { progress?: { current_item_id?: string | null } };
+const PAGE = 30;
 
-/** Test History (plan §5.8): every attempt; review, continue, retake (as a new attempt) or delete. */
+const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+function dayLabel(iso: string, today: Date) {
+  const d = new Date(iso);
+  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+/** Test History (plan §5.8): every attempt, grouped by day; review, continue, retake (as a new attempt) or delete. */
 export default function HistoryPage() {
-  const [rows, setRows] = useState<(AttemptRow & { progress?: { current_item_id?: string | null } })[] | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
   const [filter, setFilter] = useState<string>("all");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shownCount, setShownCount] = useState(PAGE);
+  const [today, setToday] = useState<Date | null>(null);
   useEffect(() => {
-    listAttempts().then(setRows).catch(() => setRows([]));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the date is read in the browser
+    setToday(new Date());
+    listAttempts(500).then(setRows).catch(() => setRows([]));
   }, []);
   const types = useMemo(() => [...new Set((rows ?? []).map((r) => r.meta.task_type).filter(Boolean))] as TaskType[], [rows]);
-  const shown = (rows ?? []).filter((r) => filter === "all" || r.meta.task_type === filter);
+  const filtered = (rows ?? []).filter((r) => filter === "all" || r.meta.task_type === filter);
+  const shown = filtered.slice(0, shownCount);
+  const groups = useMemo(() => {
+    const out: { day: string; rows: Row[] }[] = [];
+    if (!today) return out;
+    for (const r of shown) {
+      const d = dayLabel(r.started_at, today);
+      if (out.at(-1)?.day !== d) out.push({ day: d, rows: [] });
+      out.at(-1)!.rows.push(r);
+    }
+    return out;
+  }, [shown, today]);
 
   const remove = async (id: string) => {
     setBusy(true);
@@ -34,25 +60,28 @@ export default function HistoryPage() {
 
   return (
     <>
-      <PageHeader
-        title="History"
-        subtitle="Every session is kept — review it, continue a paused one, retake it as a new attempt, or delete it"
-        action={
-          types.length > 1 && (
-            <select className={`${inputClass} w-auto`} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by task type">
-              <option value="all">All task types</option>
-              {types.map((t) => (
-                <option key={t} value={t}>
-                  {TASK_SPECS[t].label}
-                </option>
-              ))}
-            </select>
-          )
-        }
-      />
-      {!rows ? (
+      <PageHeader title="History" subtitle="Review a session, continue a paused one, retake it as a new attempt, or delete it" />
+      {types.length > 1 && (
+        <select
+          className={`${inputClass} mb-4 sm:w-72`}
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setShownCount(PAGE);
+          }}
+          aria-label="Filter by task type"
+        >
+          <option value="all">All task types</option>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {TASK_SPECS[t].label}
+            </option>
+          ))}
+        </select>
+      )}
+      {!rows || !today ? (
         <div className="h-32 animate-pulse rounded-2xl bg-surface-2" />
-      ) : shown.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <Card>
           <p className="text-sm text-muted">
             No sessions yet.{" "}
@@ -62,66 +91,88 @@ export default function HistoryPage() {
           </p>
         </Card>
       ) : (
-        <ul className="shadow-card divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
-          {shown.map((r) => {
-            const m = r.meta;
-            const result =
-              typeof m.band === "number"
-                ? `Band ${m.band.toFixed(1)}`
-                : m.total
-                  ? `${m.correct}/${m.total} · ${Math.round(((m.correct ?? 0) / m.total) * 100)}%`
-                  : "—";
-            const canContinue = r.status === "in_progress" && !!r.progress?.current_item_id;
-            const answered = (m.items ?? 0) > 0;
-            const t = m.task_type;
-            return (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                <Link href={`/history/view?id=${r.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 hover:opacity-80">
-                  <span className="w-40 text-sm text-muted">{when(r.started_at)}</span>
-                  <span className="font-medium">{t ? TASK_SPECS[t].label : r.mode}</span>
-                  <span className="text-xs text-muted">{m.level}</span>
-                  {focusSpec((m as { focus?: string }).focus) && <Pill>{focusSpec((m as { focus?: string }).focus)!.label}</Pill>}
-                  {(m as { retake_of?: string }).retake_of && <Pill tone="muted">retake</Pill>}
-                  {r.status === "in_progress" && <Pill tone="muted">{canContinue ? "paused" : "unfinished"}</Pill>}
-                  <span className="tabular ml-auto text-sm">{result}</span>
-                </Link>
-                <div className="flex items-center gap-1">
-                  {canContinue && t && (
-                    <Link href={`/practice/${t}?resume=${r.id}`} className={`${buttonClass.primary} px-3 py-1.5 text-xs`}>
-                      Continue
-                    </Link>
-                  )}
-                  <Link href={`/history/view?id=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}>
-                    Review
-                  </Link>
-                  {answered && t && (
-                    <Link href={`/practice/${t}?retake=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`} title="Same exercises, saved as a new attempt">
-                      Retake
-                    </Link>
-                  )}
-                  {confirm === r.id ? (
-                    <span className="flex items-center gap-1 text-xs">
-                      <button className="rounded-lg bg-bad px-2.5 py-1.5 font-semibold text-white disabled:opacity-50" disabled={busy} onClick={() => remove(r.id)}>
-                        Delete
-                      </button>
-                      <button className="px-2 py-1.5 text-muted" onClick={() => setConfirm(null)}>
-                        Cancel
-                      </button>
-                    </span>
-                  ) : (
-                    <button className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs hover:text-bad`} onClick={() => setConfirm(r.id)} aria-label="Delete this session">
-                      Delete
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-5">
+          {groups.map((g) => (
+            <section key={g.day}>
+              <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted">{g.day}</h2>
+              <ul className="shadow-card divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
+                {g.rows.map((r) => {
+                  const m = r.meta as AttemptRow["meta"] & { focus?: string; retake_of?: string };
+                  const t = m.task_type;
+                  const section = t ? TASK_SPECS[t].section : r.section;
+                  const st = section ? SECTION_STYLE[section as keyof typeof SECTION_STYLE] : null;
+                  const result =
+                    typeof m.band === "number" ? `Band ${m.band.toFixed(1)}` : m.total ? `${m.correct}/${m.total}` : null;
+                  const pct = !m.band && m.total ? Math.round(((m.correct ?? 0) / m.total) * 100) : null;
+                  const canContinue = r.status === "in_progress" && !!r.progress?.current_item_id;
+                  const answered = (m.items ?? 0) > 0;
+                  return (
+                    <li key={r.id} className="px-4 py-3">
+                      <Link href={`/history/view?id=${r.id}`} className="flex items-start gap-3 active:opacity-70">
+                        {st && (
+                          <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${st.soft} ${st.text}`}>
+                            <Icon name={st.icon} className="size-[18px]" />
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                            {time(r.started_at)} · {m.level}
+                            {focusSpec(m.focus) && <Pill>{focusSpec(m.focus)!.label}</Pill>}
+                            {m.retake_of && <Pill tone="muted">retake</Pill>}
+                            {r.status === "in_progress" && <Pill tone="muted">{canContinue ? "paused" : "unfinished"}</Pill>}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="tabular block text-sm font-semibold">{result ?? "—"}</span>
+                          {pct !== null && <span className="tabular text-xs text-muted">{pct}%</span>}
+                        </span>
+                      </Link>
+                      <div className="mt-2 flex items-center gap-1 pl-12">
+                        {canContinue && t && (
+                          <Link href={`/practice/${t}?resume=${r.id}`} className={`${buttonClass.primary} px-3 py-1.5 text-xs`}>
+                            Continue
+                          </Link>
+                        )}
+                        <Link href={`/history/view?id=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}>
+                          Review
+                        </Link>
+                        {answered && t && (
+                          <Link href={`/practice/${t}?retake=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`} title="Same exercises, saved as a new attempt">
+                            Retake
+                          </Link>
+                        )}
+                        <span className="ml-auto">
+                          {confirm === r.id ? (
+                            <span className="flex items-center gap-1 text-xs">
+                              <button className="rounded-lg bg-bad px-2.5 py-1.5 font-semibold text-white disabled:opacity-50" disabled={busy} onClick={() => remove(r.id)}>
+                                Delete
+                              </button>
+                              <button className="px-2 py-1.5 text-muted" onClick={() => setConfirm(null)}>
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs hover:text-bad`} onClick={() => setConfirm(r.id)} aria-label="Delete this session">
+                              Delete
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {filtered.length > shownCount && (
+            <button className={`${buttonClass.secondary} w-full`} onClick={() => setShownCount((n) => n + PAGE)}>
+              Show more ({filtered.length - shownCount} older)
+            </button>
+          )}
+        </div>
       )}
-      <p className="mt-3 text-xs text-muted">
-        Deleting a session also removes its answers and the mistakes it added to Weak spots. A retake never changes the original.
-      </p>
+      <p className="mt-4 text-xs text-muted">Deleting a session also removes its answers and the mistakes it added to Weak spots. A retake never changes the original.</p>
     </>
   );
 }

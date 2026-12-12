@@ -25,3 +25,21 @@ test("responsive navigation + dark mode", async ({ page, isMobile }, info) => {
   await page.goto("/settings");
   await page.getByRole("radio", { name: "system" }).click();
 });
+
+test("iPhone: no screen is wider than the phone; More sheet reaches every section", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout");
+  await page.setExtraHTTPHeaders({ "x-forwarded-host": "toefl-prep-git-main-a-rather-long-project-name.vercel.app", "x-forwarded-proto": "https" });
+  await login(page);
+  for (const path of ["/", "/practice", "/history", "/weak-spots", "/vocab", "/settings", "/exams"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const { vw, sw } = await page.evaluate(() => ({ vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth }));
+    expect(sw, `${path} is wider than the screen`).toBeLessThanOrEqual(vw);
+  }
+  const tabs = page.getByRole("navigation", { name: "Main" }).last();
+  await expect(tabs.getByRole("link", { name: "Words" })).toBeVisible();
+  await tabs.getByRole("button", { name: "More" }).click();
+  await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Weak spots" }).click();
+  await expect(page).toHaveURL(/\/weak-spots$/);
+  await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
+});

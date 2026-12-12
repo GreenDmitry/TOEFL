@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-7">
+      <div className="min-w-0">
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1.5 text-sm text-muted">{subtitle}</p>}
       </div>
@@ -13,7 +13,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`shadow-card rounded-2xl border border-border bg-surface p-5 sm:p-6 ${className}`}>{children}</section>;
+  return <section className={`shadow-card min-w-0 rounded-2xl border border-border bg-surface p-4 sm:p-6 ${className}`}>{children}</section>;
 }
 
 export function CardTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
@@ -35,7 +35,7 @@ export const buttonClass = {
 };
 
 export const inputClass =
-  "w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 outline-none transition-shadow focus:border-accent focus:ring-4 focus:ring-accent/15";
+  "w-full min-w-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base sm:text-sm outline-none transition-shadow focus:border-accent focus:ring-4 focus:ring-accent/15";
 
 /** Section colour + icon (Reading blue, Listening violet, Writing amber, Speaking green). */
 export const SECTION_STYLE = {

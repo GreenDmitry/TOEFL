@@ -52,19 +52,51 @@ export function McqPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
   });
 
   const answered = answers.filter((a) => a !== null).length;
+  // Phones/tablets: long passages get a Passage | Questions switch (no scrolling back up to re-read).
+  const long = item.task_type === "read_academic_passage";
+  const [view, setView] = useState<"passage" | "questions">("passage");
+  const hideOnSmall = (v: "passage" | "questions") => (long && view !== v ? "hidden xl:block" : "");
+  const show = (v: "passage" | "questions") => {
+    setView(v);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      {long && (
+        <div
+          role="tablist"
+          aria-label="Passage or questions"
+          className="sticky top-[calc(env(safe-area-inset-top)+3.75rem)] z-10 -mb-2 grid grid-cols-2 rounded-xl border border-border bg-surface/95 p-1 shadow-sm backdrop-blur xl:hidden"
+        >
+          {(["passage", "questions"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => show(v)}
+              className={`rounded-lg py-2 text-sm transition-colors ${view === v ? "bg-accent font-semibold text-accent-fg" : "text-muted"}`}
+            >
+              {v === "passage" ? "Passage" : `Questions · ${result ? `${result.correct}/${result.total}` : `${answered}/${content.questions.length}`}`}
+            </button>
+          ))}
+        </div>
+      )}
       {/* two columns: the passage stays in view and scrolls on its own, independently of the questions */}
-      <article className="scrollbar-thin rounded-xl border border-border bg-surface p-5 xl:sticky xl:top-8 xl:max-h-[calc(100dvh-4rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain">
+      <article className={`${hideOnSmall("passage")} scrollbar-thin rounded-xl border border-border bg-surface p-5 xl:sticky xl:top-8 xl:max-h-[calc(100dvh-4rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain`}>
         {content.genre && (
           <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{content.genre.replace("_", " ")}</p>
         )}
         <h2 className="mb-3 text-lg font-semibold">{content.title}</h2>
         <div className="whitespace-pre-line text-[16px] leading-relaxed">{content.text}</div>
+        {long && (
+          <button className={`${buttonClass.primary} mt-5 w-full xl:hidden`} onClick={() => show("questions")}>
+            Go to the questions →
+          </button>
+        )}
       </article>
 
-      <div className="space-y-5">
+      <div className={`${hideOnSmall("questions")} space-y-5`}>
         {content.questions.map((q, qi) => {
           const mine = answers[qi];
           return (
