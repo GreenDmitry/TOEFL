@@ -2,12 +2,13 @@ import { z } from "zod";
 
 /** One dictionary entry, as returned by the lookup model and stored on vocab cards. */
 export const WordEntry = z.object({
+  // field order matters: the card streams in this order (translation first)
   headword: z.string(),
+  translation_ru: z.string(),
   part_of_speech: z.string(),
   ipa: z.string(),
   definition: z.string(),
   in_context: z.string(),
-  translation_ru: z.string(),
   examples: z.array(z.string()),
   collocations: z.array(z.string()),
   level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]),
@@ -36,3 +37,20 @@ export function sentenceAround(text: string, index: number): string {
 
 export const CAMBRIDGE_URL = (term: string) =>
   `https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(term.trim().toLowerCase().replace(/\s+/g, "-"))}`;
+
+/** Fields that are already complete in a JSON object still being streamed. */
+export function partialEntry(text: string): Partial<WordEntry> {
+  const out: Record<string, unknown> = {};
+  for (const m of text.matchAll(/"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    try {
+      out[m[1]] = JSON.parse(`"${m[2]}"`);
+    } catch {}
+  }
+  for (const m of text.matchAll(/"(\w+)"\s*:\s*(\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\])/g)) {
+    try {
+      out[m[1]] = JSON.parse(m[2]);
+    } catch {}
+  }
+  // string values inside arrays were also caught by the first pattern: keep only real keys
+  return Object.fromEntries(Object.entries(out).filter(([k]) => k in WordEntry.shape)) as Partial<WordEntry>;
+}

@@ -55,7 +55,8 @@ export function McqPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
-      <article className="rounded-xl border border-border bg-surface p-5 xl:sticky xl:top-8 xl:self-start">
+      {/* two columns: the passage stays in view and scrolls on its own, independently of the questions */}
+      <article className="scrollbar-thin rounded-xl border border-border bg-surface p-5 xl:sticky xl:top-8 xl:max-h-[calc(100dvh-4rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain">
         {content.genre && (
           <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{content.genre.replace("_", " ")}</p>
         )}

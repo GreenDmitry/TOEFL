@@ -81,9 +81,9 @@ async function item(taskType: string) {
 test("hub lists every section's task types, Speaking included", async ({ page }) => {
   await loginOk(page);
   await page.goto("/practice");
-  await expect(page.getByRole("link", { name: /Complete the Words/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Listen and Repeat/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Take an Interview/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Complete the Words/ }).last()).toBeVisible(); // .last(): skip "Continue: …" banners
+  await expect(page.getByRole("link", { name: /Listen and Repeat/ }).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Take an Interview/ }).last()).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate new exercise" }).first()).toBeVisible();
 });
 

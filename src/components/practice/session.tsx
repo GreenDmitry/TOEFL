@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { focusSpec } from "@config/focus";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
 import {
   abandonAttempt,
+  deleteAttempt,
   attemptItemIds,
   fetchItemById,
   fetchNextItem,
@@ -25,6 +26,7 @@ import { buttonClass, Card } from "../ui";
 import { SplitLayout } from "../app-shell";
 import { useJobs } from "../jobs/jobs-provider";
 import { CtwPlayer } from "./ctw-player";
+import { TaskGuide } from "./task-guide";
 import { McqPlayer } from "./mcq-player";
 import { BasPlayer } from "./bas-player";
 import { WritingPlayer } from "./writing-player";
@@ -112,6 +114,8 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const [phase, setPhase] = useState<Phase>("setup");
   const [message, setMessage] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [ending, setEnding] = useState(false);
+  const router = useRouter();
   const [item, setItem] = useState<BankItem | null>(null);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
@@ -536,6 +540,9 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={replay} onChange={(e) => setReplayPref(e.target.checked)} />
         </label>
       )}
+      <button className={`${buttonClass.secondary} w-full justify-center text-xs`} onClick={() => setEnding(true)}>
+        End session…
+      </button>
       <p className="border-t border-border pt-3 text-xs text-muted">
         Leaving this page pauses the session — continue later from Practice or History.
       </p>
@@ -555,6 +562,9 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         <div className="h-full bg-accent" style={{ width: `${(index / count) * 100}%` }} />
       </div>
       <span>{level}</span>
+      <button className="rounded-lg border border-border px-2 py-1 text-xs text-muted" onClick={() => setEnding(true)}>
+        End
+      </button>
       {results.some((r) => r.total) && (
         <span className="tabular">
           {results.reduce((s, r) => s + r.correct, 0)}/{results.reduce((s, r) => s + r.total, 0)} correct
@@ -565,9 +575,28 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
 
   return (
     <SplitLayout side={panelHidden ? null : <div className="hidden lg:block">{side}</div>}>
+      {ending && (
+        <EndSessionDialog
+          answered={results.length}
+          onCancel={() => setEnding(false)}
+          onDraft={async () => {
+            if (item) await persist(item.id);
+            setEnding(false); // Next keeps page state on back-navigation: don't come back to an open dialog
+            router.push("/practice");
+          }}
+          onDiscard={async () => {
+            if (attemptId) await deleteAttempt(attemptId);
+            setEnding(false);
+            router.push("/practice");
+          }}
+        />
+      )}
       {mobileBar}
       {panelHidden && (
-        <div className="mb-3 hidden justify-end lg:flex">
+        <div className="mb-3 hidden justify-end gap-4 lg:flex">
+          <button className="text-xs text-muted hover:text-fg" onClick={() => setEnding(true)}>
+            End session…
+          </button>
           <button className="text-xs text-muted hover:text-fg" onClick={() => setPanelHidden(false)}>
             Show session panel
           </button>
@@ -619,9 +648,68 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       )}
       {phase === "playing" && item && (
         <div data-lookup={item.task_type}>
+          <TaskGuide taskType={item.task_type} />
           <Player key={item.id} item={item} onSubmit={onSubmit} onNext={onNext} isLast={index + 1 >= count} />
         </div>
       )}
     </SplitLayout>
+  );
+}
+
+/** "End session": keep it as a draft (resume later) or throw it away. */
+function EndSessionDialog({
+  answered,
+  onCancel,
+  onDraft,
+  onDiscard,
+}: {
+  answered: number;
+  onCancel: () => void;
+  onDraft: () => Promise<void>;
+  onDiscard: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+  const run = (f: () => Promise<void>) => async () => {
+    setBusy(true);
+    await f();
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="end-title"
+        onClick={(e) => e.stopPropagation()}
+        className="pb-safe w-full max-w-md rounded-t-3xl border border-border bg-surface p-6 shadow-2xl sm:rounded-3xl"
+      >
+        <h2 id="end-title" className="mb-1 text-xl font-semibold tracking-tight">
+          End this session?
+        </h2>
+        <p className="mb-5 text-sm text-muted">
+          {answered ? `You've answered ${answered} exercise${answered === 1 ? "" : "s"} so far.` : "You haven't answered anything yet."}
+        </p>
+        <div className="grid gap-2">
+          <button className={buttonClass.primary} disabled={busy} onClick={run(onDraft)}>
+            Save as draft
+            <span className="text-xs font-normal opacity-80">— continue later from Practice or History</span>
+          </button>
+          <button
+            className="rounded-xl border border-bad/40 px-4 py-2.5 text-sm font-medium text-bad hover:bg-bad/10 disabled:opacity-50"
+            disabled={busy}
+            onClick={run(onDiscard)}
+          >
+            Discard{answered ? " — delete its answers and the mistakes it logged" : ""}
+          </button>
+          <button className={buttonClass.ghost} disabled={busy} onClick={onCancel}>
+            Keep practising
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

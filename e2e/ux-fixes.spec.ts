@@ -224,3 +224,41 @@ test("a rejected draft is retried once automatically", async ({ page }) => {
   await expect(page).toHaveURL(/item=/, { timeout: 15_000 });
   expect(n).toBe(2);
 });
+
+test("task guide expands and stays open; End session → save as draft or discard", async ({ page }) => {
+  await loginOk(page);
+  await start(page, 2);
+  const reuse = page.getByRole("button", { name: "Use a previous one (random)" });
+  await expect(page.getByText("Question 1 ·").or(reuse)).toBeVisible();
+  if (await reuse.isVisible()) await reuse.click();
+  await expect(page.getByText("Question 1 ·")).toBeVisible();
+  await page.getByText("About this task").click();
+  await expect(page.getByText(/everyday text — a notice/)).toBeVisible();
+  await answer(page);
+  await page.getByRole("button", { name: /^Next/ }).click();
+
+  // save as draft → back to Practice with a Continue card
+  const endBtn = page.getByRole("button", { name: /^End( session…)?$/ }).filter({ visible: true }).first();
+  await endBtn.click();
+  await expect(page.getByText("You've answered 1 exercise so far.")).toBeVisible();
+  await page.getByRole("button", { name: /Save as draft/ }).click();
+  await expect(page).toHaveURL(/\/practice$/);
+  const mine = page.getByRole("link", { name: /Continue: Read in Daily Life.*item 2 of 2/ });
+  await expect(mine).toBeVisible();
+  const { data: paused } = await admin()
+    .from("attempts")
+    .select("id")
+    .eq("status", "in_progress")
+    .contains("meta", { task_type: T, level: LEVEL })
+    .order("started_at", { ascending: false })
+    .limit(1);
+  expect(paused?.length).toBe(1);
+
+  // the guide is remembered as open; discard deletes the session
+  await mine.click();
+  await expect(page.getByText(/everyday text — a notice/)).toBeVisible();
+  await page.getByRole("button", { name: /^End( session…)?$/ }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: /^Discard/ }).click();
+  await expect(page).toHaveURL(/\/practice$/);
+  await expect.poll(async () => (await admin().from("attempts").select("id").eq("id", paused![0].id)).data?.length).toBe(0);
+});

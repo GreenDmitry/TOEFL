@@ -95,3 +95,17 @@ textarea {
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* The word whose dictionary card is open (CSS Custom Highlight API). */
+::highlight(lookup-word) {
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-strong);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
+}
+
+/* Slim scrollbar for panels that scroll on their own (reading passage). */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
