@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SrsGrade } from "@/lib/adaptive/srs";
-import { saveReview, speak, type VocabRow } from "@/lib/vocab/client";
+import { prefetchAudio, saveReview, speak, type VocabRow } from "@/lib/vocab/client";
 import { applyAnswer, buildExercise, checkTyped, masteryLabel, type Exercise, type VocabMode } from "@/lib/vocab/practice";
 import { buttonClass, Card, inputClass } from "../ui";
 
@@ -27,6 +27,10 @@ export function PracticeRunner({ cards, deck, mode, onDone }: { cards: VocabRow[
   useEffect(() => {
     if (ex && ex.kind !== "choose_ru") input.current?.focus();
   }, [ex]);
+  // pronunciations of this card and the next two are fetched ahead of time
+  useEffect(() => {
+    for (const c of queue.slice(i, i + 3)) prefetchAudio(c.term);
+  }, [queue, i]);
 
   const answer = async (v: Verdict) => {
     if (!ex || verdict) return;
