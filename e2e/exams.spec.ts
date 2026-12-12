@@ -256,3 +256,23 @@ test("partly failed generation: saved tasks count, the panel shows only what is 
   await expect(page.getByText(`The bank has ${8 - missing + 2} of 8 tasks you haven't seen. ${missing - 2} missing:`).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: new RegExp(`Generate the ${missing - 2} missing`) }).filter({ visible: true })).toBeVisible();
 });
+
+test("OpenAI spend limit: generation stops and says what to do", async ({ page }) => {
+  await page.route("**/api/admin/generate-batch", (r) =>
+    r.fulfill({
+      status: 402,
+      json: { error: "openai_quota_exceeded", message: "The OpenAI spend limit is reached — raise it at platform.openai.com (API keys → spend limit, or Billing), then try again." },
+    }),
+  );
+  await loginOk(page);
+  await page.goto("/exams");
+  await page.getByRole("radio", { name: "Task type" }).click();
+  await page.getByLabel("Task type").selectOption("read_daily_life");
+  await page.getByLabel("How many").selectOption("10");
+  await page.getByRole("radio", { name: /Manual level/ }).click();
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
+  await page.getByRole("button", { name: "Create exam" }).click();
+  await page.getByRole("region", { name: "Missing tasks" }).getByRole("button", { name: /Generate the \d+ missing/ }).click();
+  await expect(page.getByText(/The OpenAI spend limit is reached/).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/still missing \(generation stopped\)/).filter({ visible: true })).toBeVisible();
+});

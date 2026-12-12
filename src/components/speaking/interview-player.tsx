@@ -122,7 +122,7 @@ export function InterviewPlayer({ item, onSubmit, onNext, isLast, exam }: Player
         throw new Error(
           resp.status === 429
             ? "Today's budget is used up — raise it in Settings → Limits & AI."
-            : `Scoring failed (${body.error ?? resp.status}).`,
+            : (body.message ?? `Scoring failed (${body.error ?? resp.status}).`),
         );
       const s = body as InterviewScore;
       setScore(s);

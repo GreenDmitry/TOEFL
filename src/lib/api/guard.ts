@@ -95,7 +95,32 @@ function guardedInner(opts: GuardOptions, handler: Handler) {
       return await handler(req, ctx, route);
     } catch (e) {
       console.error(`[${opts.route}]`, e);
+      const provider = providerError(e);
+      if (provider) return NextResponse.json(provider.body, { status: provider.status });
       return NextResponse.json({ error: "internal_error" }, { status: 500 });
     }
   };
+}
+
+/**
+ * OpenAI account problems, turned into a message the owner can act on
+ * (instead of a bare "internal_error"). Only codes and our own text go to the client.
+ */
+export function providerError(e: unknown): { status: number; body: { error: string; message: string } } | null {
+  const err = e as { status?: number; code?: string | null; error?: { code?: string | null } } | null;
+  if (!err || typeof err !== "object") return null;
+  const code = err.code ?? err.error?.code ?? "";
+  if (code === "api_key_spend_limit_exceeded" || code === "insufficient_quota" || code === "billing_hard_limit_reached")
+    return {
+      status: 402,
+      body: {
+        error: "openai_quota_exceeded",
+        message: "The OpenAI spend limit is reached — raise it at platform.openai.com (API keys → spend limit, or Billing), then try again.",
+      },
+    };
+  if (err.status === 429)
+    return { status: 429, body: { error: "openai_rate_limited", message: "OpenAI is rate-limiting requests right now — wait a minute and try again." } };
+  if (err.status === 401)
+    return { status: 502, body: { error: "openai_auth_failed", message: "The OpenAI API key was rejected — check OPENAI_API_KEY in the server settings." } };
+  return null;
 }

@@ -150,6 +150,7 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
   const generate = (upTo: number, strategy: AssemblyStrategy) => {
     if (!plan) return;
     setNotice(null);
+    setError(null);
     let left = upTo;
     const ids: string[] = [];
     for (const s of plan.plan.shortages) {
@@ -167,6 +168,8 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
   useEffect(() => {
     if (!genFinished || !pending) return;
     const job = pending;
+    // a failure that is not a quality rejection (spend limit, budget, network) explains itself
+    const hardFail = batchJobs.find((j) => j.status === "failed" && j.message && !/quality check/i.test(j.message))?.message;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- background generation finished
     setPending(null);
     // re-count the bank: everything generated so far is saved and used from now on
@@ -191,8 +194,9 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
         const made = Math.max(0, untouched.summary.untouched - (job.untouchedBefore ?? 0));
         setNotice(
           `${made} new task${made === 1 ? " was" : "s were"} added to the bank and will be used. ` +
-            `${untouched.summary.unfilled} still missing (some didn't pass the quality check) — generate just those, or fill them with exercises you've seen.`,
+            `${untouched.summary.unfilled} still missing (${hardFail ? "generation stopped" : "some didn't pass the quality check"}) — generate just those, or fill them with exercises you've seen.`,
         );
+        if (hardFail) setError(hardFail);
       } catch (e) {
         setError((e as Error).message);
       }
