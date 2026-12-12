@@ -84,7 +84,7 @@ export function ExamReportView() {
   return (
     <div className="space-y-4">
       <Card>
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.exam.title}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.exam.options?.code ? `${data.exam.options.code} · ` : ""}{data.exam.title}</p>
         <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-2">
           <div>
             <p className="text-xs text-muted">{report.overall !== null ? "Estimated overall band" : "Estimated band (sections taken)"}</p>

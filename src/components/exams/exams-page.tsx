@@ -7,6 +7,7 @@ import { Card, PageHeader, Pill, buttonClass } from "../ui";
 import { ExamGenerator, type ExamPreset } from "./exam-generator";
 import { DIAGNOSTIC_BLOCKS } from "@/lib/exam/rules";
 import type { ExamRequest } from "@/lib/exam/assemble";
+import { examTags } from "@/lib/exam/code";
 
 /** The request an exam was built from (for a fresh copy with new tasks). */
 function requestOf(e: ExamRow): ExamRequest {
@@ -26,6 +27,7 @@ export function ExamsPage() {
   const [exams, setExams] = useState<(ExamRow & { attempts: AttemptInfo[] })[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [preset, setPreset] = useState<ExamPreset | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
   const load = useCallback(async () => {
     const list = await listExams();
     setExams(await Promise.all(list.map(async (e) => ({ ...e, attempts: await examAttempts(e.id) }))));
@@ -35,7 +37,12 @@ export function ExamsPage() {
     void load();
   }, [load]);
 
-  const shown = (exams ?? []).filter((e) => e.archived === showArchived);
+  const inView = (exams ?? []).filter((e) => e.archived === showArchived);
+  // tag filter: every tag present in this view, with how many exams carry it
+  const tagCounts = new Map<string, number>();
+  for (const e of inView) for (const t of examTags(e)) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+  const activeTag = tag && tagCounts.has(tag) ? tag : null;
+  const shown = activeTag ? inView.filter((e) => examTags(e).includes(activeTag)) : inView;
   const start = async (e: ExamRow) => router.push(`/exams/run?id=${await startExamAttempt(e)}`);
 
   return (
@@ -50,6 +57,18 @@ export function ExamsPage() {
               {showArchived ? "Show active" : "Show archived"}
             </button>
           </div>
+          {tagCounts.size > 1 && (
+            <div className="mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter by tag">
+              <TagChip on={!activeTag} onClick={() => setTag(null)}>
+                All · {inView.length}
+              </TagChip>
+              {[...tagCounts].sort(([a], [b]) => tagRank(a) - tagRank(b) || a.localeCompare(b)).map(([t, n]) => (
+                <TagChip key={t} on={activeTag === t} onClick={() => setTag(activeTag === t ? null : t)}>
+                  {t} · {n}
+                </TagChip>
+              ))}
+            </div>
+          )}
           {!exams ? (
             <div className="h-32 animate-pulse rounded-2xl bg-surface-2" />
           ) : shown.length === 0 ? (
@@ -68,10 +87,18 @@ export function ExamsPage() {
                     <Card>
                       <div className="flex items-start gap-3">
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold">{e.title}</p>
+                          <p className="flex flex-wrap items-baseline gap-x-2">
+                            {e.options?.code && <span className="tabular font-mono text-xs font-semibold text-accent">{e.options.code}</span>}
+                            <span className="font-semibold">{e.title}</span>
+                          </p>
+                          <p className="mt-1 flex flex-wrap gap-x-1.5 text-xs text-accent/80">
+                            {examTags(e).map((t) => (
+                              <button key={t} className="hover:underline" onClick={() => setTag(t)} title={`Show exams tagged ${t}`}>
+                                {t}
+                              </button>
+                            ))}
+                          </p>
                           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                            <Pill>{e.difficulty === "adaptive" ? "Adaptive" : `Manual ${e.difficulty}`}</Pill>
-                            <Pill tone="muted">{e.timed ? "timed" : "untimed"}</Pill>
                             {!!e.options?.seen_items && <Pill tone="muted">{e.options.seen_items} seen tasks</Pill>}
                             <span>
                               {tasks} tasks · {done.length} attempt{done.length === 1 ? "" : "s"}
@@ -109,7 +136,10 @@ export function ExamsPage() {
                               request: requestOf(e),
                               timed: e.timed,
                               title: `${base} · fresh · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}`,
-                              extra: { ...(e.options?.diagnostic ? { diagnostic: true, time_scale: e.options.time_scale } : {}) },
+                              extra: {
+                                ...(e.options?.diagnostic ? { diagnostic: true, time_scale: e.options.time_scale } : {}),
+                                ...(e.options?.code ? { copy_of: e.options.code } : {}),
+                              },
                               nonce: Date.now(),
                             });
                             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -148,5 +178,21 @@ export function ExamsPage() {
         </section>
       </div>
     </>
+  );
+}
+
+/** Filter order: kind and sections, then level, timing, copies; task types last. */
+const TAG_ORDER = ["#full", "#diagnostic", "#mixed", "#reading", "#listening", "#writing", "#speaking", "#adaptive", "#b2", "#c1", "#c2", "#timed", "#untimed", "#fresh-copy"];
+const tagRank = (t: string) => (TAG_ORDER.includes(t) ? TAG_ORDER.indexOf(t) : TAG_ORDER.length);
+
+function TagChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      aria-pressed={on}
+      onClick={onClick}
+      className={`tabular shrink-0 rounded-full border px-2.5 py-1 text-xs ${on ? "border-accent bg-accent-soft text-accent" : "border-border text-muted hover:text-fg"}`}
+    >
+      {children}
+    </button>
   );
 }

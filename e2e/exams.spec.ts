@@ -103,7 +103,9 @@ test("How-it-works notes for both modes; Manual C2 one-task exam runs and report
   await page.getByRole("button", { name: "Create exam" }).click();
   const card = page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2" });
   await expect(card).toBeVisible();
-  await expect(card.getByText("Manual C2")).toBeVisible();
+  // permanent number + hashtags from the content
+  await expect(card.getByText(/^READ-\d{3}$/)).toBeVisible();
+  for (const t of ["#reading", "#read-daily-life", "#c2", "#untimed"]) await expect(card.getByRole("button", { name: t, exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Start Reading" }).click();
   await expect(page.getByText("Module 1 · 1/2")).toBeVisible();
@@ -123,7 +125,7 @@ test("Adaptive Reading: perfect module 1 → harder module 2; bands saved; dicti
   await page.getByRole("radio", { name: "Section" }).click();
   await page.getByLabel("Section", { exact: true }).selectOption("reading");
   await page.getByRole("button", { name: "Create exam" }).click();
-  const card = page.getByRole("listitem").filter({ hasText: /^Reading · Adaptive/ });
+  const card = page.getByRole("listitem").filter({ hasText: /^READ-\d{3}Reading · Adaptive/ });
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Start" }).click();
   await expect(page.getByText(/5 tasks in module 1, then an adaptive module 2/)).toBeVisible();
@@ -168,14 +170,23 @@ test("not enough new tasks: the gap panel offers generate / seen / both", async 
 test("Fresh copy builds the same exam with new tasks; a retake adds a row to the comparison", async ({ page }) => {
   await loginOk(page);
   await page.goto("/exams");
-  const first = page.getByRole("listitem").filter({ hasText: /^Read in Daily Life · C2 · [^f]*$/ }).first();
+  const first = page.getByRole("listitem").filter({ hasText: /^READ-\d{3}Read in Daily Life · C2 · [^·]*#reading#read-daily-life#c2#untimed(?!#fresh)/ }).first();
   await expect(first).toBeVisible();
   await first.getByRole("button", { name: "Fresh copy" }).click();
   // the bank has no unseen C2 tasks → the gap panel asks; take the free option
   await page.getByRole("button", { name: /Use exercises I've seen/ }).click();
   await expect(page.getByRole("button", { name: "Start Reading" })).toBeVisible(); // created and opened
   await page.goto("/exams");
-  await expect(page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2 · fresh ·" }).filter({ visible: true })).toBeVisible();
+  const copy = page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2 · fresh ·" }).filter({ visible: true });
+  await expect(copy).toBeVisible();
+  await expect(copy.getByRole("button", { name: "#fresh-copy" })).toBeVisible();
+  // the copy gets the next READ number
+  const codes = await page.getByText(/^READ-\d{3}$/).filter({ visible: true }).allTextContents();
+  expect(new Set(codes).size).toBe(codes.length);
+  // tag filter: only the fresh copies
+  await page.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name: /^#fresh-copy · \d+$/ }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Adaptive" }).filter({ visible: true })).toHaveCount(0);
+  await page.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name: /^All · / }).click();
 
   // retake the first exam → the report compares both attempts
   await first.getByRole("button", { name: "Retake" }).click();
