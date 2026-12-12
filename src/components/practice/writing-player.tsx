@@ -15,7 +15,7 @@ const fmt = (s: number) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s)
  * Writing — Email / Academic Discussion: timer, live word count, IndexedDB
  * drafts (plan §5 offline), then rubric scoring via /api/writing/score.
  */
-export function WritingPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function WritingPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const isEmail = item.task_type === "write_email";
   const email = isEmail ? EmailContent.parse(item.content) : null;
   const disc = !isEmail ? DiscussionContent.parse(item.content) : null;
@@ -53,6 +53,12 @@ export function WritingPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
   const left = limit - elapsed;
 
   const submit = async () => {
+    if (exam) {
+      // exam: hand the text over; the runner scores it in the background
+      await clearDraft(item.id);
+      await onSubmit({ userAnswer: { text, elapsed_sec: elapsed }, score: { correct: 0, total: 0, marks: [], errors: [] }, scores: { pending: true } });
+      return;
+    }
     setState("scoring");
     setError(null);
     const res = await fetch("/api/writing/score", {
@@ -142,7 +148,7 @@ export function WritingPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
               onClick={submit}
               disabled={state === "scoring" || words < 10 || !online}
             >
-              {state === "scoring" ? "Scoring… (~30 s)" : "Submit for scoring"}
+              {state === "scoring" ? "Scoring… (~30 s)" : exam ? "Submit & continue" : "Submit for scoring"}
             </button>
           </div>
           {left < 0 && state === "writing" && (

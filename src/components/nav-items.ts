@@ -14,6 +14,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/vocab", label: "Vocabulary", icon: "book", mobile: true, short: "Words" },
   { href: "/history", label: "History", icon: "history", mobile: true },
   { href: "/weak-spots", label: "Weak spots", icon: "target" },
-  { href: "/exams", label: "Exams", icon: "exam", phase: 5 },
+  { href: "/exams", label: "Exams", icon: "exam" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];

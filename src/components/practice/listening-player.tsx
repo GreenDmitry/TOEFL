@@ -29,11 +29,12 @@ export const useReplay = () => useSyncExternalStore(subscribeReplay, getReplay, 
  * Listening (all four task types): play the audio (once by default), then the
  * questions appear, as on the real test. Feedback shows the transcript.
  */
-export function ListeningPlayer({ item, onSubmit, onNext, isLast }: PlayerProps) {
+export function ListeningPlayer({ item, onSubmit, onNext, isLast, exam }: PlayerProps) {
   const c = useMemo(() => ListeningContent.parse(item.content), [item.content]);
   const key = useMemo(() => McqKey.parse(item.answer_key), [item.answer_key]);
   const expl = useMemo(() => McqExplanation.safeParse(item.explanation), [item.explanation]);
-  const replay = useReplay();
+  const replayPref = useReplay();
+  const replay = exam ? false : replayPref; // exams: audio plays once
   const [heard, setHeard] = useState(false);
   const [speaking, setSpeaking] = useState(-1);
   const [answers, setAnswers] = useState<(number | null)[]>(() => c.questions.map(() => null));
@@ -157,7 +158,7 @@ export function ListeningPlayer({ item, onSubmit, onNext, isLast }: PlayerProps)
           {!result ? (
             <div className="flex items-center gap-3">
               <button className={buttonClass.primary} onClick={submit} disabled={answers.every((a) => a === null)}>
-                Check answers
+                {exam ? "Submit & continue" : "Check answers"}
               </button>
               <span className="text-xs text-muted">keys 1–4, Enter</span>
             </div>

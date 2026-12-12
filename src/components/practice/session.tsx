@@ -27,6 +27,8 @@ import { SplitLayout } from "../app-shell";
 import { useJobs } from "../jobs/jobs-provider";
 import { CtwPlayer } from "./ctw-player";
 import { TaskGuide } from "./task-guide";
+import { RulesNote } from "../rules-note";
+import { AUTO_RULES } from "@/lib/exam/rules";
 import { backfillSkills, loadSkills, recordOutcome, type Skills } from "@/lib/adaptive/skill-client";
 import { autoTarget, CALIBRATED_AFTER, viewOf } from "@/lib/adaptive/skill";
 import type { AbilityState } from "@/lib/adaptive/elo";
@@ -40,7 +42,7 @@ import { InterviewPlayer } from "../speaking/interview-player";
 import { GenerateProgress } from "./generate-progress";
 import type { PlayerProps, PlayerResult } from "./types";
 
-const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = {
+export const PLAYERS: Partial<Record<TaskType, (p: PlayerProps) => React.ReactNode>> = {
   complete_the_words: CtwPlayer,
   read_daily_life: McqPlayer,
   read_academic_passage: McqPlayer,
@@ -245,6 +247,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   }, [phase, batch, load, level]);
 
   const begin = async (opts: { first?: BankItem; lvl?: CefrLevel; n?: number; q?: string[] | null; meta?: Record<string, unknown> } = {}) => {
+    levelTouched.current = true; // the Auto preselect must not change a session that has started
     setPhase("loading");
     try {
       const lvl = opts.lvl ?? level;
@@ -270,6 +273,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   };
 
   const resume = async (p: PausedAttempt) => {
+    levelTouched.current = true; // a running session keeps its own level setting
     const g = p.progress;
     usedIds.current = g.used_ids ?? [];
     S.current = {
@@ -283,7 +287,9 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
       queue: g.queue ?? null,
       batchId: g.batch ?? null,
       focus: g.focus ?? null,
+      auto: !!g.auto,
     };
+    setAuto(!!g.auto); // the session's own setting, not the Auto preselect of the setup screen
     setAttemptId(p.id);
     setLevel(g.level);
     setCount(g.count);
@@ -485,6 +491,11 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
               ))}
             </div>
             <SkillLine skill={skills.get(taskType)} auto={auto && !fspec} />
+            {!fspec && (
+              <div className="mt-2">
+                <RulesNote title="How Auto works" rules={AUTO_RULES} />
+              </div>
+            )}
           </div>
           <label className="mb-5 block text-sm">
             Items in this session
