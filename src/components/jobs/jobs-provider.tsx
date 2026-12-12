@@ -33,6 +33,8 @@ interface JobsApi {
   dismiss: (id: string) => void;
   clearFinished: () => void;
   batch: (batchId: string | null) => GenJob[];
+  /** false until jobs saved before a reload are restored */
+  ready: boolean;
 }
 
 const Ctx = createContext<JobsApi | null>(null);
@@ -45,7 +47,7 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<GenJob[]>([]);
   const running = useRef(new Set<string>());
-  const loaded = useRef(false);
+  const [ready, setReady] = useState(false);
 
   // restore + recover jobs interrupted by a full page reload
   useEffect(() => {
@@ -53,10 +55,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     try {
       saved = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     } catch {}
-    loaded.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted jobs once
+    setReady(true);
     if (!saved.length) return;
     const interrupted = saved.filter((j) => j.status === "running" || j.status === "queued");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted jobs once
     setJobs(saved.map((j) => (interrupted.includes(j) ? { ...j, status: "running" as const } : j)));
     // The server finishes a generation even if the page reloaded: look for items created since the job started.
     (async () => {
@@ -89,8 +91,9 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (loaded.current) localStorage.setItem(KEY, JSON.stringify(jobs.slice(-30)));
-  }, [jobs]);
+    // only after the saved jobs are restored, or an early write would wipe them
+    if (ready) localStorage.setItem(KEY, JSON.stringify(jobs.slice(-30)));
+  }, [jobs, ready]);
 
   // scheduler: keep up to CONCURRENCY jobs running
   useEffect(() => {
@@ -144,8 +147,9 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       dismiss: (id) => setJobs((all) => all.filter((j) => j.id !== id)),
       clearFinished: () => setJobs((all) => all.filter((j) => j.status === "queued" || j.status === "running")),
       batch: (batchId) => (batchId ? jobs.filter((j) => j.batchId === batchId) : []),
+      ready,
     }),
-    [jobs, enqueue],
+    [jobs, enqueue, ready],
   );
 
   return <Ctx value={api}>{children}</Ctx>;

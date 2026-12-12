@@ -201,3 +201,47 @@ test("Diagnostic: rules note, short clocks; Dashboard shows today's plan and pre
   await expect(page.getByText(/min\/day/)).toBeVisible();
   await expect(page.locator("li", { hasText: "Reading" }).getByText(/≈ \d\.\d/).first()).toBeVisible(); // predicted band from practice / exams
 });
+
+test("partly failed generation: saved tasks count, the panel shows only what is still missing", async ({ page }) => {
+  const a = admin();
+  const owner = await ownerId();
+  const def = TASKS.read_daily_life!;
+  const built = def.build(def.genSchema.parse(JSON.parse(readFileSync(path.join(process.cwd(), "prompts", "read_daily_life", "exemplar.json"), "utf8"))), SEED);
+  let ok = 0;
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    await new Promise((res) => setTimeout(res, 1500));
+    if (ok < 2) {
+      ok++;
+      const { data } = await a
+        .from("items")
+        .insert({ owner_id: owner, section: "reading", task_type: "read_daily_life", cefr_level: "B2", difficulty: -200, content: built.content, answer_key: built.answer_key, explanation: built.explanation, status: "validated", topic: TOPIC })
+        .select("id")
+        .single();
+      return r.fulfill({ json: { status: "validated", itemId: data!.id, costUsd: 0.01 } });
+    }
+    await r.fulfill({ json: { status: "rejected", costUsd: 0.01, issues: ["weak distractors"] } });
+  });
+  await loginOk(page);
+  await page.goto("/exams");
+  await page.getByRole("radio", { name: "Task type" }).click();
+  await page.getByLabel("Task type").selectOption("read_daily_life");
+  await page.getByLabel("How many").selectOption("8");
+  await page.getByRole("radio", { name: /Manual level/ }).click();
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
+  await page.getByRole("button", { name: "Create exam" }).click();
+  const panel = page.getByRole("region", { name: "Missing tasks" });
+  const head = await panel.getByText(/The bank has \d+ of 8/).textContent();
+  const missing = Number(/(\d+) missing/.exec(head!)![1]);
+  expect(missing).toBeGreaterThan(2);
+  await panel.getByRole("button", { name: /Generate the \d+ missing/ }).click();
+  await expect(page.getByText(/Generating \d+ tasks…/)).toBeVisible();
+
+  // leaving and coming back shows the running generation, not the old gap
+  await page.goto("/history");
+  await page.goto("/exams");
+  await expect(page.getByText(/Generating \d+ tasks…/).filter({ visible: true })).toBeVisible();
+
+  await expect(page.getByText(/2 new tasks were added to the bank and will be used\. \d+ still missing/).filter({ visible: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`The bank has ${8 - missing + 2} of 8 tasks you haven't seen. ${missing - 2} missing:`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`Generate the ${missing - 2} missing`) }).filter({ visible: true })).toBeVisible();
+});

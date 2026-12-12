@@ -9,22 +9,29 @@ export async function loadInventory(slots: Slot[]): Promise<Inventory> {
   const sb = supabaseBrowser();
   const types = [...new Set(slots.map((s) => s.taskType))];
   const levels = [...new Set(slots.map((s) => s.level))];
-  const { data: items, error } = await sb
-    .from("items")
-    .select("id, task_type, cefr_level")
-    .in("task_type", types)
-    .in("cefr_level", levels)
-    .eq("status", "validated")
-    .limit(5000);
-  if (error) throw error;
-  const ids = (items ?? []).map((i) => i.id);
+  // paged: the hosted API returns at most 1000 rows per request
+  const items: { id: string; task_type: string; cefr_level: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb
+      .from("items")
+      .select("id, task_type, cefr_level")
+      .in("task_type", types)
+      .in("cefr_level", levels)
+      .eq("status", "validated")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw error;
+    items.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const ids = items.map((i) => i.id);
   const used = new Set<string>();
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await sb.from("responses").select("item_id").in("item_id", ids.slice(i, i + 300));
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await sb.from("responses").select("item_id").in("item_id", ids.slice(i, i + 100));
     for (const r of data ?? []) used.add(r.item_id as string);
   }
   const inv: Inventory = {};
-  for (const it of items ?? []) {
+  for (const it of items) {
     const k = bucketKey(it.task_type as TaskType, it.cefr_level as CefrLevel);
     const b = (inv[k] ??= { untouched: [], used: [] });
     (used.has(it.id) ? b.used : b.untouched).push(it.id);

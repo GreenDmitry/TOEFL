@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CEFR_LEVELS, SECTION_ORDER, SECTION_SPECS, TASK_SPECS, type CefrLevel, type Section, type TaskType } from "@config/exam";
 import { PHASE2_TASK_TYPES } from "@/lib/bank/tasks";
@@ -44,6 +44,19 @@ const titleFor = (scope: Scope, section: Section, task: TaskType, mode: "adaptiv
     : `${scope === "full" ? "Full test" : scope === "section" ? SECTION_SPECS[section].label : TASK_SPECS[task].label} · ${mode === "adaptive" ? "Adaptive" : mode} · ${today()}`;
 
 /** Exam Generator (plan §5.6): scope, Adaptive or Manual level, timing; checks the bank and asks how to fill gaps. */
+/** A running "generate the missing tasks" batch, kept across pages and reloads. */
+interface PendingGen {
+  batches: string[];
+  request: ExamRequest;
+  title: string;
+  extra: Record<string, unknown>;
+  timed: boolean;
+  strategy: AssemblyStrategy;
+  /** unseen tasks in the bank before generating */
+  untouchedBefore: number;
+}
+const PENDING_KEY = "exam-gen-pending";
+
 export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; preset?: ExamPreset | null }) {
   const router = useRouter();
   const jobs = useJobs();
@@ -57,9 +70,24 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
   const [busy, setBusy] = useState<string | null>(null);
   const [plan, setPlan] = useState<{ request: ExamRequest; plan: AssemblyPlan; withSeen: AssemblyPlan; title: string; extra: Record<string, unknown>; timed: boolean } | null>(null);
   const [genUpTo, setGenUpTo] = useState(0);
-  const [batches, setBatches] = useState<string[]>([]);
+  const [pending, setPendingState] = useState<PendingGen | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pendingStrategy = useRef<AssemblyStrategy>("generate_then_mix");
+  const [notice, setNotice] = useState<string | null>(null);
+  const setPending = (p: PendingGen | null) => {
+    setPendingState(p);
+    try {
+      if (p) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+      else localStorage.removeItem(PENDING_KEY);
+    } catch {}
+  };
+  // a generation started earlier (other page, reload) is picked up again
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as PendingGen | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore once from storage
+      if (saved?.batches?.length) setPendingState(saved);
+    } catch {}
+  }, []);
 
   const difficulty = mode === "adaptive" ? "adaptive" : level;
   const request = useMemo<ExamRequest>(
@@ -83,6 +111,7 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
     isTimed: boolean = timed,
   ) => {
     setError(null);
+    setNotice(null);
     setBusy("Checking the item bank…");
     try {
       const slots = requiredSlots(req);
@@ -120,7 +149,7 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
   // generation for the missing items: one background batch per (task type, level)
   const generate = (upTo: number, strategy: AssemblyStrategy) => {
     if (!plan) return;
-    pendingStrategy.current = strategy;
+    setNotice(null);
     let left = upTo;
     const ids: string[] = [];
     for (const s of plan.plan.shortages) {
@@ -129,24 +158,44 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
       if (n > 0) ids.push(jobs.enqueue({ taskType: s.taskType, level: s.level }, n));
       left -= n;
     }
-    setBatches(ids);
+    setPending({ batches: ids, request: plan.request, title: plan.title, extra: plan.extra, timed: plan.timed, strategy, untouchedBefore: plan.plan.summary.untouched });
+    setPlan(null);
   };
-  const batchJobs = batches.flatMap((b) => jobs.batch(b));
+  const batchJobs = (pending?.batches ?? []).flatMap((b) => jobs.batch(b));
   const genDone = batchJobs.filter((j) => j.status === "done" || j.status === "failed").length;
-  const genFinished = batches.length > 0 && genDone === batchJobs.length;
+  const genFinished = !!pending && jobs.ready && genDone === batchJobs.length;
   useEffect(() => {
-    if (!genFinished || !plan) return;
-    // re-plan with the new items (seen ones fill whatever is still missing, if allowed)
+    if (!genFinished || !pending) return;
+    const job = pending;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- background generation finished
-    setBatches([]);
+    setPending(null);
+    // re-count the bank: everything generated so far is saved and used from now on
     void (async () => {
-      const slots = requiredSlots(plan.request);
-      const inv = await loadInventory(slots);
-      const p = planAssembly(slots, inv, { strategy: pendingStrategy.current === "generate_missing" ? "untouched_only" : "mix_used", seed: 7 });
-      if (p.complete) {
-        const id = await create(plan.request, p, pendingStrategy.current, plan);
-        await startNow(id);
-      } else setError(`Still ${p.summary.unfilled} task(s) short (some generations were rejected). Try again or use seen exercises.`);
+      try {
+        const slots = requiredSlots(job.request);
+        const inv = await loadInventory(slots);
+        const seed = randomSeed();
+        const p = planAssembly(slots, inv, { strategy: job.strategy === "generate_missing" ? "untouched_only" : "mix_used", seed });
+        const meta = { title: job.title, extra: job.extra, timed: job.timed };
+        if (p.complete) {
+          const id = await create(job.request, p, job.strategy, meta);
+          await startNow(id);
+          return;
+        }
+        // partly done: show what is STILL missing (not the original gap)
+        const untouched = planAssembly(slots, inv, { strategy: "untouched_only", seed });
+        const withSeen = planAssembly(slots, inv, { strategy: "mix_used", seed });
+        setPlan({ request: job.request, plan: untouched, withSeen, ...meta });
+        setGenUpTo(untouched.summary.unfilled);
+        // counted from the bank, so tasks finished on the server after a reload count too
+        const made = Math.max(0, untouched.summary.untouched - (job.untouchedBefore ?? 0));
+        setNotice(
+          `${made} new task${made === 1 ? " was" : "s were"} added to the bank and will be used. ` +
+            `${untouched.summary.unfilled} still missing (some didn't pass the quality check) — generate just those, or fill them with exercises you've seen.`,
+        );
+      } catch (e) {
+        setError((e as Error).message);
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genFinished]);
@@ -259,11 +308,9 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
 
         {error && <p className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
 
-        {!plan ? (
-          <button className={buttonClass.primary} disabled={!!busy || batches.length > 0} onClick={() => check()}>
-            {busy ?? "Create exam"}
-          </button>
-        ) : batches.length > 0 ? (
+        {notice && <p className="rounded-lg bg-accent/10 px-3 py-2 text-sm">{notice}</p>}
+
+        {pending ? (
           <div className="rounded-xl border border-border p-3 text-sm">
             <p className="mb-2 font-medium">
               Generating {batchJobs.length} task{batchJobs.length === 1 ? "" : "s"}… {genDone}/{batchJobs.length}
@@ -273,6 +320,10 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
             </div>
             <p className="mt-2 text-xs text-muted">You can leave this page — generation continues. The exam starts when it&apos;s ready.</p>
           </div>
+        ) : !plan ? (
+          <button className={buttonClass.primary} disabled={!!busy} onClick={() => check()}>
+            {busy ?? "Create exam"}
+          </button>
         ) : (
           <div className="space-y-3 rounded-xl border border-warn/40 bg-warn/5 p-3.5 text-sm" role="region" aria-label="Missing tasks">
             <p className="font-medium">
@@ -307,7 +358,7 @@ export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; pr
                 />
                 <span className="text-xs text-muted">≈ ${est(genUpTo).usd.toFixed(2)}, the rest from seen exercises</span>
               </div>
-              <button className={buttonClass.ghost} onClick={() => setPlan(null)}>
+              <button className={buttonClass.ghost} onClick={() => { setPlan(null); setNotice(null); }}>
                 Cancel
               </button>
             </div>
