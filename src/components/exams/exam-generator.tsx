@@ -5,12 +5,19 @@ import { CEFR_LEVELS, SECTION_ORDER, SECTION_SPECS, TASK_SPECS, type CefrLevel, 
 import { PHASE2_TASK_TYPES } from "@/lib/bank/tasks";
 import { estimateGeneration, planAssembly, requiredSlots, type AssemblyPlan, type AssemblyStrategy, type ExamRequest } from "@/lib/exam/assemble";
 import { loadInventory, saveExam, startExamAttempt, getExam } from "@/lib/exam/client";
-import { ADAPTIVE_RULES, MANUAL_RULES } from "@/lib/exam/rules";
+import { ADAPTIVE_RULES, DIAGNOSTIC_BLOCKS, DIAGNOSTIC_RULES, DIAGNOSTIC_TIME_SCALE, MANUAL_RULES } from "@/lib/exam/rules";
 import { useJobs } from "../jobs/jobs-provider";
 import { RulesNote } from "../rules-note";
 import { Card, CardTitle, buttonClass, inputClass } from "../ui";
 
-type Scope = "full" | "section" | "task_type";
+type Scope = "full" | "section" | "task_type" | "diagnostic";
+export interface ExamPreset {
+  request: ExamRequest;
+  timed: boolean;
+  title: string;
+  extra: Record<string, unknown>;
+  nonce: number;
+}
 /** a different item mix each time an exam is assembled */
 const randomSeed = () => Math.floor(Math.random() * 1e6);
 
@@ -30,11 +37,14 @@ const COST: Partial<Record<TaskType, number>> = {
   take_an_interview: 0.025,
 };
 
+const today = () => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const titleFor = (scope: Scope, section: Section, task: TaskType, mode: "adaptive" | CefrLevel) =>
-  `${scope === "full" ? "Full test" : scope === "section" ? SECTION_SPECS[section].label : TASK_SPECS[task].label} · ${mode === "adaptive" ? "Adaptive" : mode} · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  scope === "diagnostic"
+    ? `Diagnostic · ${today()}`
+    : `${scope === "full" ? "Full test" : scope === "section" ? SECTION_SPECS[section].label : TASK_SPECS[task].label} · ${mode === "adaptive" ? "Adaptive" : mode} · ${today()}`;
 
 /** Exam Generator (plan §5.6): scope, Adaptive or Manual level, timing; checks the bank and asks how to fill gaps. */
-export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
+export function ExamGenerator({ onCreated, preset }: { onCreated: () => void; preset?: ExamPreset | null }) {
   const router = useRouter();
   const jobs = useJobs();
   const [scope, setScope] = useState<Scope>("full");
@@ -45,7 +55,7 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
   const [level, setLevel] = useState<CefrLevel>("C1");
   const [timed, setTimed] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [plan, setPlan] = useState<{ request: ExamRequest; plan: AssemblyPlan; withSeen: AssemblyPlan } | null>(null);
+  const [plan, setPlan] = useState<{ request: ExamRequest; plan: AssemblyPlan; withSeen: AssemblyPlan; title: string; extra: Record<string, unknown>; timed: boolean } | null>(null);
   const [genUpTo, setGenUpTo] = useState(0);
   const [batches, setBatches] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +64,9 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
   const difficulty = mode === "adaptive" ? "adaptive" : level;
   const request = useMemo<ExamRequest>(
     () =>
-      scope === "full"
+      scope === "diagnostic"
+        ? { scope: "custom", taskTypes: DIAGNOSTIC_BLOCKS, difficulty: "adaptive" }
+        : scope === "full"
         ? { scope, difficulty }
         : scope === "section"
           ? { scope, sections: [section], difficulty }
@@ -64,17 +76,23 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
   const adaptiveHasEffect = scope === "full" || (scope === "section" && SECTION_SPECS[section].adaptive);
 
   /** Builds a plan from the bank: untouched only, and with seen items as the fallback. */
-  const check = async () => {
+  const check = async (
+    req: ExamRequest = request,
+    title: string = titleFor(scope, section, task, difficulty),
+    extra: Record<string, unknown> = scope === "diagnostic" ? { diagnostic: true, time_scale: DIAGNOSTIC_TIME_SCALE } : {},
+    isTimed: boolean = timed,
+  ) => {
     setError(null);
     setBusy("Checking the item bank…");
     try {
-      const slots = requiredSlots(request);
+      const slots = requiredSlots(req);
       const inv = await loadInventory(slots);
       const seed = randomSeed();
       const p = planAssembly(slots, inv, { strategy: "untouched_only", seed });
       const withSeen = planAssembly(slots, inv, { strategy: "mix_used", seed });
-      if (p.complete) return create(request, p, "untouched_only");
-      setPlan({ request, plan: p, withSeen });
+      const meta = { title, extra, timed: isTimed };
+      if (p.complete) return create(req, p, "untouched_only", meta);
+      setPlan({ request: req, plan: p, withSeen, ...meta });
       setGenUpTo(p.summary.unfilled);
     } catch (e) {
       setError((e as Error).message);
@@ -83,9 +101,9 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
     }
   };
 
-  const create = async (req: ExamRequest, p: AssemblyPlan, strategy: string) => {
+  const create = async (req: ExamRequest, p: AssemblyPlan, strategy: string, meta: { title: string; extra: Record<string, unknown>; timed: boolean }) => {
     setBusy("Saving the exam…");
-    const id = await saveExam({ title: titleFor(scope, section, task, difficulty), request: req, plan: p, timed, strategy });
+    const id = await saveExam({ title: meta.title, request: req, plan: p, timed: meta.timed, strategy, extra: meta.extra });
     setPlan(null);
     setBusy(null);
     onCreated();
@@ -126,13 +144,20 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
       const inv = await loadInventory(slots);
       const p = planAssembly(slots, inv, { strategy: pendingStrategy.current === "generate_missing" ? "untouched_only" : "mix_used", seed: 7 });
       if (p.complete) {
-        const id = await create(plan.request, p, pendingStrategy.current);
+        const id = await create(plan.request, p, pendingStrategy.current, plan);
         await startNow(id);
       } else setError(`Still ${p.summary.unfilled} task(s) short (some generations were rejected). Try again or use seen exercises.`);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genFinished]);
 
+  useEffect(() => {
+    if (!preset) return;
+    // a "Fresh copy" request from the library
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- runs the bank check for the preset
+    void check(preset.request, preset.title, preset.extra, preset.timed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset?.nonce]);
   const shortage = plan?.plan.summary;
   const seenCanFill = plan ? plan.withSeen.complete : false;
   const est = (n: number) => {
@@ -153,10 +178,10 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
       <div className="grid gap-4">
         <div className="grid gap-1.5 text-sm">
           What to test
-          <div role="radiogroup" aria-label="Scope" className="grid grid-cols-3 rounded-xl border border-border bg-surface-2 p-1">
-            {(["full", "section", "task_type"] as const).map((s) => (
+          <div role="radiogroup" aria-label="Scope" className="grid grid-cols-4 rounded-xl border border-border bg-surface-2 p-1">
+            {(["full", "section", "task_type", "diagnostic"] as const).map((s) => (
               <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)} className={`rounded-lg py-2 text-sm ${scope === s ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}>
-                {s === "full" ? "Full test" : s === "section" ? "Section" : "Task type"}
+                {s === "full" ? "Full test" : s === "section" ? "Section" : s === "task_type" ? "Task type" : "Diagnostic"}
               </button>
             ))}
           </div>
@@ -189,7 +214,8 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
           </div>
         )}
 
-        <div className="grid gap-2 text-sm">
+        {scope === "diagnostic" && <RulesNote title="What the diagnostic does" rules={DIAGNOSTIC_RULES} open />}
+        <div className={`grid gap-2 text-sm ${scope === "diagnostic" ? "hidden" : ""}`}>
           Difficulty
           <div className="grid gap-2 sm:grid-cols-2">
             <button
@@ -234,7 +260,7 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
         {error && <p className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
 
         {!plan ? (
-          <button className={buttonClass.primary} disabled={!!busy || batches.length > 0} onClick={check}>
+          <button className={buttonClass.primary} disabled={!!busy || batches.length > 0} onClick={() => check()}>
             {busy ?? "Create exam"}
           </button>
         ) : batches.length > 0 ? (
@@ -263,7 +289,7 @@ export function ExamGenerator({ onCreated }: { onCreated: () => void }) {
               <button className={buttonClass.primary} onClick={() => generate(shortage!.unfilled, "generate_missing")}>
                 Generate the {shortage!.unfilled} missing · ≈ ${est(shortage!.unfilled).usd.toFixed(2)} · ≈ {Math.ceil(est(shortage!.unfilled).minutes)} min
               </button>
-              <button className={buttonClass.secondary} disabled={!seenCanFill} onClick={() => create(plan.request, plan.withSeen, "mix_used").then(startNow)}>
+              <button className={buttonClass.secondary} disabled={!seenCanFill} onClick={() => create(plan.request, plan.withSeen, "mix_used", plan).then(startNow)}>
                 {seenCanFill ? "Use exercises I've seen (free, instant)" : "Not enough seen exercises to fill the gaps"}
               </button>
               <div className="flex flex-wrap items-center gap-2">

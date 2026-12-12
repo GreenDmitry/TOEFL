@@ -4,7 +4,19 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { examAttempts, listExams, startExamAttempt, updateExam, type ExamRow } from "@/lib/exam/client";
 import { Card, PageHeader, Pill, buttonClass } from "../ui";
-import { ExamGenerator } from "./exam-generator";
+import { ExamGenerator, type ExamPreset } from "./exam-generator";
+import { DIAGNOSTIC_BLOCKS } from "@/lib/exam/rules";
+import type { ExamRequest } from "@/lib/exam/assemble";
+
+/** The request an exam was built from (for a fresh copy with new tasks). */
+function requestOf(e: ExamRow): ExamRequest {
+  if (e.options?.diagnostic) return { scope: "custom", taskTypes: DIAGNOSTIC_BLOCKS, difficulty: e.difficulty };
+  if (e.scope === "full") return { scope: "full", difficulty: e.difficulty };
+  if (e.scope === "section") return { scope: "section", sections: e.sections, difficulty: e.difficulty };
+  const counts = new Map<string, number>();
+  for (const sl of e.structure.slots) counts.set(sl.taskType, (counts.get(sl.taskType) ?? 0) + sl.items.length);
+  return { scope: e.scope, taskTypes: [...counts].map(([taskType, sets]) => ({ taskType: taskType as never, sets })), difficulty: e.difficulty };
+}
 
 type AttemptInfo = Awaited<ReturnType<typeof examAttempts>>[number];
 
@@ -13,6 +25,7 @@ export function ExamsPage() {
   const router = useRouter();
   const [exams, setExams] = useState<(ExamRow & { attempts: AttemptInfo[] })[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [preset, setPreset] = useState<ExamPreset | null>(null);
   const load = useCallback(async () => {
     const list = await listExams();
     setExams(await Promise.all(list.map(async (e) => ({ ...e, attempts: await examAttempts(e.id) }))));
@@ -29,7 +42,7 @@ export function ExamsPage() {
     <>
       <PageHeader title="Exams" subtitle="Timed tests in the 2026 format — adaptive like the real exam, or at a level you choose" />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,420px)_1fr]">
-        <ExamGenerator onCreated={load} />
+        <ExamGenerator onCreated={load} preset={preset} />
         <section className="min-w-0">
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Your exams</h2>
@@ -87,6 +100,23 @@ export function ExamsPage() {
                             Report
                           </Link>
                         )}
+                        <button
+                          className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}
+                          title="Same setup, new tasks you haven't seen"
+                          onClick={() => {
+                            const base = e.title.replace(/ · [^·]+$/, "");
+                            setPreset({
+                              request: requestOf(e),
+                              timed: e.timed,
+                              title: `${base} · fresh · ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" })}`,
+                              extra: { ...(e.options?.diagnostic ? { diagnostic: true, time_scale: e.options.time_scale } : {}) },
+                              nonce: Date.now(),
+                            });
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          Fresh copy
+                        </button>
                         <button
                           className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}
                           onClick={async () => {

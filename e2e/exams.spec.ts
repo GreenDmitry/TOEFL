@@ -164,3 +164,40 @@ test("not enough new tasks: the gap panel offers generate / seen / both", async 
   await panel.getByRole("button", { name: "Cancel" }).click();
   await expect(panel).toHaveCount(0);
 });
+
+test("Fresh copy builds the same exam with new tasks; a retake adds a row to the comparison", async ({ page }) => {
+  await loginOk(page);
+  await page.goto("/exams");
+  const first = page.getByRole("listitem").filter({ hasText: /^Read in Daily Life · C2 · [^f]*$/ }).first();
+  await expect(first).toBeVisible();
+  await first.getByRole("button", { name: "Fresh copy" }).click();
+  // the bank has no unseen C2 tasks → the gap panel asks; take the free option
+  await page.getByRole("button", { name: /Use exercises I've seen/ }).click();
+  await expect(page.getByRole("button", { name: "Start Reading" })).toBeVisible(); // created and opened
+  await page.goto("/exams");
+  await expect(page.getByRole("listitem").filter({ hasText: "Read in Daily Life · C2 · fresh ·" }).filter({ visible: true })).toBeVisible();
+
+  // retake the first exam → the report compares both attempts
+  await first.getByRole("button", { name: "Retake" }).click();
+  await page.getByRole("button", { name: "Start Reading" }).click();
+  await answerTask(page, true);
+  await answerTask(page, true);
+  await expect(page).toHaveURL(/\/exams\/report/);
+  const cmp = page.getByText("Your attempts at this exam");
+  await expect(cmp).toBeVisible();
+  await expect(page.locator("tbody tr").filter({ visible: true })).toHaveCount(2);
+  await expect(page.getByText("· this one")).toBeVisible();
+});
+
+test("Diagnostic: rules note, short clocks; Dashboard shows today's plan and predictions", async ({ page }) => {
+  await loginOk(page);
+  await page.goto("/exams");
+  await page.getByRole("radio", { name: "Diagnostic" }).click();
+  await expect(page.getByText(/A short version of all four sections at C1: Reading ~12 min, Listening ~12 min, Writing ~10 min, Speaking ~8 min/)).toBeVisible();
+  await expect(page.getByText("Difficulty", { exact: true })).toBeHidden();
+
+  await page.goto("/");
+  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByText(/min\/day/)).toBeVisible();
+  await expect(page.locator("li", { hasText: "Reading" }).getByText(/≈ \d\.\d/).first()).toBeVisible(); // predicted band from practice / exams
+});

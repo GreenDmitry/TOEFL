@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SECTION_SPECS, type Section } from "@config/exam";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { finishExamAttempt, getExam, loadExamAttempt, loadExamItems, startExamAttempt, type ExamRow } from "@/lib/exam/client";
+import { examAttempts, finishExamAttempt, getExam, loadExamAttempt, loadExamItems, startExamAttempt, type ExamRow } from "@/lib/exam/client";
+import { SECTION_ORDER } from "@config/exam";
 import { buildReport, type SectionResult } from "@/lib/exam/flow";
 import { collectAnswers, ratePending, taskLabel } from "@/lib/exam/session";
 import type { ExamReport as Report } from "@/lib/exam/score";
@@ -17,6 +18,7 @@ interface Data {
   report: Report;
   byTask: { task: string; correct: number; total: number; bands: number[] }[];
   difficulty: string;
+  attempts: { id: string; date: string; overall: number | null; bands: Partial<Record<Section, number>> }[];
 }
 
 /** Exam report: estimated section bands, the module-2 route, results per task, links to review and retake. */
@@ -63,7 +65,16 @@ export function ExamReportView() {
         const bands = Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, v!.band]));
         await finishExamAttempt(id, bands, report.overall ?? report.partialMean, { ...a.meta, routes: a.progress.routes, band: report.overall ?? report.partialMean });
       }
-      setData({ exam, sections, report, byTask: [...byTaskMap.values()], difficulty: exam.difficulty });
+      const all = (await examAttempts(exam.id))
+        .filter((x) => x.status === "completed" || x.id === id)
+        .map((x) => ({
+          id: x.id,
+          date: x.finished_at ?? x.started_at,
+          overall: x.id === id ? (report.overall ?? report.partialMean) : x.est_band == null ? null : Number(x.est_band),
+          bands: x.id === id ? (Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, v!.band])) as Partial<Record<Section, number>>) : ((x.section_bands ?? {}) as Partial<Record<Section, number>>),
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      setData({ exam, sections, report, byTask: [...byTaskMap.values()], difficulty: exam.difficulty, attempts: all });
     })().catch((e) => setStatus(`Could not build the report: ${(e as Error).message}`));
   }, [id]);
 
@@ -129,6 +140,8 @@ export function ExamReportView() {
         </ul>
       </Card>
 
+      {data.attempts.length > 1 && <CompareAttempts rows={data.attempts} current={id!} />}
+
       <div className="flex flex-wrap gap-3">
         <Link href={`/history/view?id=${id}`} className={buttonClass.primary}>
           Review answers
@@ -147,5 +160,58 @@ export function ExamReportView() {
         </Link>
       </div>
     </div>
+  );
+}
+
+/** Every attempt of this exam side by side, with the change from the previous one. */
+function CompareAttempts({ rows, current }: { rows: Data["attempts"]; current: string }) {
+  const cols = SECTION_ORDER.filter((s) => rows.some((r) => typeof r.bands[s] === "number"));
+  const delta = (a: number | null | undefined, b: number | null | undefined) => {
+    if (a == null || b == null) return null;
+    const d = Math.round((a - b) * 10) / 10;
+    return d === 0 ? null : d;
+  };
+  return (
+    <Card>
+      <p className="mb-2 text-sm font-semibold">Your attempts at this exam</p>
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <table className="w-full min-w-[22rem] text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted">
+              <th className="py-1.5 pr-3 font-medium">Date</th>
+              {cols.map((c) => (
+                <th key={c} className="px-2 py-1.5 text-right font-medium">
+                  {SECTION_SPECS[c].label}
+                </th>
+              ))}
+              <th className="py-1.5 pl-2 text-right font-medium">Overall</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((r, i) => {
+              const prev = rows[i - 1];
+              const d = prev ? delta(r.overall, prev.overall) : null;
+              return (
+                <tr key={r.id} className={r.id === current ? "font-semibold" : ""}>
+                  <td className="py-2 pr-3 text-muted">
+                    {new Date(r.date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                    {r.id === current ? " · this one" : ""}
+                  </td>
+                  {cols.map((c) => (
+                    <td key={c} className="tabular px-2 py-2 text-right">
+                      {r.bands[c]?.toFixed(1) ?? "—"}
+                    </td>
+                  ))}
+                  <td className="tabular py-2 pl-2 text-right">
+                    {r.overall?.toFixed(1) ?? "—"}
+                    {d !== null && <span className={`ml-1 text-xs ${d > 0 ? "text-good" : "text-bad"}`}>{d > 0 ? `+${d}` : d}</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }

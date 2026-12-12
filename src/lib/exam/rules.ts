@@ -42,3 +42,25 @@ export const AUTO_RULES: string[] = [
   "If the best level has no new tasks left, Auto tries the neighbouring level before asking you to generate or reuse one.",
   "Your rating is 'calibrating' for the first few answers; after about 5 it is reliable and Auto is selected by default (you can always pick B2/C1/C2 instead).",
 ];
+
+/** Diagnostic: a short version of all four sections at C1 (~40 min), first predicted band. */
+export const DIAGNOSTIC_BLOCKS: { taskType: import("@config/exam").TaskType; sets: number }[] = [
+  { taskType: "complete_the_words", sets: 1 },
+  { taskType: "read_daily_life", sets: 1 },
+  { taskType: "read_academic_passage", sets: 1 },
+  { taskType: "listen_choose_response", sets: 4 },
+  { taskType: "listen_conversation", sets: 1 },
+  { taskType: "listen_academic_talk", sets: 1 },
+  { taskType: "build_a_sentence", sets: 5 },
+  { taskType: "write_email", sets: 1 },
+  { taskType: "listen_and_repeat", sets: 1 },
+  { taskType: "take_an_interview", sets: 1 },
+];
+/** Section clocks of the diagnostic, as a share of the full-test times. */
+export const DIAGNOSTIC_TIME_SCALE: Partial<Record<Section, number>> = { reading: 0.4, listening: 0.4, writing: 0.45, speaking: 1 };
+
+export const DIAGNOSTIC_RULES: string[] = [
+  `A short version of all four sections at C1: ${SECTION_ORDER.map((s) => `${SECTION_SPECS[s].label} ~${Math.round((SECTION_SPECS[s].timeLimitSec / 60) * (DIAGNOSTIC_TIME_SCALE[s] ?? 1))} min`).join(", ")}.`,
+  "It sets your starting level for every task type (Auto practice) and your first predicted band on the Dashboard.",
+  "Same conditions as an exam: no feedback until the end, audio once, no dictionary. Take it once at the start; afterwards your practice and exams keep the predictions up to date.",
+];
