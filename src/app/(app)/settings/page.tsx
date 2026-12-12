@@ -11,6 +11,7 @@ import { setReplayPref } from "@/lib/audio/client";
 import { useProfile } from "@/lib/hooks/use-profile";
 import { useUsage } from "@/lib/hooks/use-usage";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { MODE_LABELS, type VocabMode } from "@/lib/vocab/practice";
 
 const BANDS = [4, 4.5, 5, 5.5, 6];
 
@@ -29,7 +30,13 @@ export default function SettingsPage() {
   const { profile, loading, save } = useProfile();
   const { usage, error: usageError, reload: reloadUsage } = useUsage();
   const [health, setHealth] = useState<Health | null>(null);
-  const [form, setForm] = useState({ exam_date: "", target_band: 5.5, feedback_lang: "en" as "en" | "ru" });
+  const [form, setForm] = useState({
+    exam_date: "",
+    target_band: 5.5,
+    feedback_lang: "en" as "en" | "ru",
+    daily_minutes: 30,
+    vocab_mode: "mixed" as VocabMode,
+  });
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,6 +46,8 @@ export default function SettingsPage() {
         exam_date: profile.exam_date ?? "",
         target_band: profile.target_band,
         feedback_lang: profile.feedback_lang,
+        daily_minutes: profile.daily_minutes ?? 30,
+        vocab_mode: profile.vocab_mode ?? "mixed",
       });
   }, [profile]);
 
@@ -64,6 +73,8 @@ export default function SettingsPage() {
                 exam_date: form.exam_date || null,
                 target_band: form.target_band,
                 feedback_lang: form.feedback_lang,
+                daily_minutes: form.daily_minutes,
+                vocab_mode: form.vocab_mode,
                 onboarded: true,
               });
               setStatus(error ? `Error: ${error}` : "Saved");
@@ -78,6 +89,36 @@ export default function SettingsPage() {
                 onChange={(e) => setForm({ ...form, exam_date: e.target.value })}
                 disabled={loading}
               />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              Study time per day
+              <select
+                className={inputClass}
+                value={form.daily_minutes}
+                onChange={(e) => setForm({ ...form, daily_minutes: Number(e.target.value) })}
+                disabled={loading}
+              >
+                {[15, 20, 30, 45, 60, 90, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m} minutes
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              Vocabulary practice
+              <select
+                className={inputClass}
+                value={form.vocab_mode}
+                onChange={(e) => setForm({ ...form, vocab_mode: e.target.value as VocabMode })}
+                disabled={loading}
+              >
+                {(Object.keys(MODE_LABELS) as VocabMode[]).map((m) => (
+                  <option key={m} value={m}>
+                    {MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="grid gap-1.5 text-sm">
               Target overall band
