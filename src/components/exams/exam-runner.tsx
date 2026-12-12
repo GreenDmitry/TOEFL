@@ -68,7 +68,8 @@ export function ExamRunner() {
   const itemId = p ? list[p.pos] : undefined;
   const item = itemId ? items.get(itemId) : undefined;
   const started = p && section ? p.started[section] : undefined;
-  const limit = section ? SECTION_SPECS[section].timeLimitSec : 0;
+  const scale = (s?: Section) => (s ? (exam?.options?.time_scale?.[s] ?? 1) : 1);
+  const limit = section ? Math.round(SECTION_SPECS[section].timeLimitSec * scale(section)) : 0;
   const left = exam?.timed && started && now ? limit - (now - new Date(started).getTime()) / 1000 : Infinity;
 
   /** Moves on after the last task of a module: route module 2, next section, or finish. */
@@ -160,7 +161,7 @@ export function ExamRunner() {
             {moduleItems(exam.structure, section, 1).length} tasks in module 1
             {modulesOf(exam.structure, section).includes(2) ? (isRouted(exam.structure, section) ? ", then an adaptive module 2" : ", then module 2") : ""}.
           </li>
-          {exam.timed ? <li>{spec.timeLimitSec / 60} minutes. The clock keeps running if you leave.</li> : <li>Untimed.</li>}
+          {exam.timed ? <li>{Math.round((spec.timeLimitSec / 60) * scale(section))} minutes. The clock keeps running if you leave.</li> : <li>Untimed.</li>}
           <li>No feedback until the end{section === "listening" ? "; audio plays once" : ""}.</li>
         </ul>
         <div className="flex gap-3">

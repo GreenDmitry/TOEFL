@@ -41,12 +41,12 @@ export interface ExamRow {
   difficulty: ExamDifficulty;
   structure: ExamStructure;
   timed: boolean;
-  options: { strategy?: string; seen_items?: number };
+  options: { strategy?: string; seen_items?: number; diagnostic?: boolean; time_scale?: Partial<Record<Section, number>> };
   created_at: string;
   archived: boolean;
 }
 
-export async function saveExam(o: { title: string; request: ExamRequest; plan: AssemblyPlan; timed: boolean; strategy: string }): Promise<string> {
+export async function saveExam(o: { title: string; request: ExamRequest; plan: AssemblyPlan; timed: boolean; strategy: string; extra?: Record<string, unknown> }): Promise<string> {
   const structure: ExamStructure = {
     slots: o.plan.assignments.map((a) => ({ ...a.slot, items: a.items.map((x) => x.itemId).filter((x): x is string => !!x) })),
   };
@@ -60,7 +60,7 @@ export async function saveExam(o: { title: string; request: ExamRequest; plan: A
       difficulty: o.request.difficulty,
       structure,
       timed: o.timed,
-      options: { strategy: o.strategy, seen_items: o.plan.summary.used },
+      options: { strategy: o.strategy, seen_items: o.plan.summary.used, ...(o.extra ?? {}) },
     })
     .select("id")
     .single();
@@ -104,7 +104,7 @@ export async function startExamAttempt(exam: ExamRow): Promise<string> {
     .from("attempts")
     .insert({
       exam_id: exam.id,
-      mode: exam.scope === "full" ? "mock" : "section",
+      mode: exam.options?.diagnostic ? "diagnostic" : exam.scope === "full" ? "mock" : "section",
       section: exam.sections.length === 1 ? exam.sections[0] : null,
       meta: { kind: "exam", exam_id: exam.id, title: exam.title, difficulty: exam.difficulty, timed: exam.timed },
       progress,

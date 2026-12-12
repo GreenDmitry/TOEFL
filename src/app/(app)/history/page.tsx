@@ -104,20 +104,28 @@ export default function HistoryPage() {
                   const result =
                     typeof m.band === "number" ? `Band ${m.band.toFixed(1)}` : m.total ? `${m.correct}/${m.total}` : null;
                   const pct = !m.band && m.total ? Math.round(((m.correct ?? 0) / m.total) * 100) : null;
-                  const canContinue = r.status === "in_progress" && !!r.progress?.current_item_id;
+                  const exam = (r.meta as { kind?: string; title?: string }).kind === "exam" ? (r.meta as { title?: string }) : null;
+                  const canContinue = r.status === "in_progress" && (!!exam || !!r.progress?.current_item_id);
+                  const viewHref = exam ? (r.status === "completed" ? `/exams/report?id=${r.id}` : `/exams/run?id=${r.id}`) : `/history/view?id=${r.id}`;
                   const answered = (m.items ?? 0) > 0;
                   return (
                     <li key={r.id} className="px-4 py-3">
-                      <Link href={`/history/view?id=${r.id}`} className="flex items-start gap-3 active:opacity-70">
-                        {st && (
+                      <Link href={viewHref} className="flex items-start gap-3 active:opacity-70">
+                        {exam && (
+                          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                            <Icon name="exam" className="size-[18px]" />
+                          </span>
+                        )}
+                        {!exam && st && (
                           <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${st.soft} ${st.text}`}>
                             <Icon name={st.icon} className="size-[18px]" />
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
+                          <span className="block truncate font-medium">{exam ? exam.title : t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                            {time(r.started_at)} · {m.auto ? "Auto" : m.level}
+                            {time(r.started_at)}
+                            {exam ? ` · ${r.mode === "diagnostic" ? "diagnostic" : "exam"}` : ` · ${m.auto ? "Auto" : m.level}`}
                             {focusSpec(m.focus) && <Pill>{focusSpec(m.focus)!.label}</Pill>}
                             {m.retake_of && <Pill tone="muted">retake</Pill>}
                             {r.status === "in_progress" && <Pill tone="muted">{canContinue ? "paused" : "unfinished"}</Pill>}
@@ -129,13 +137,18 @@ export default function HistoryPage() {
                         </span>
                       </Link>
                       <div className="mt-2 flex items-center gap-1 pl-12">
-                        {canContinue && t && (
+                        {canContinue && exam && (
+                          <Link href={`/exams/run?id=${r.id}`} className={`${buttonClass.primary} px-3 py-1.5 text-xs`}>
+                            Continue
+                          </Link>
+                        )}
+                        {canContinue && !exam && t && (
                           <Link href={`/practice/${t}?resume=${r.id}`} className={`${buttonClass.primary} px-3 py-1.5 text-xs`}>
                             Continue
                           </Link>
                         )}
-                        <Link href={`/history/view?id=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}>
-                          Review
+                        <Link href={exam && r.status === "completed" ? `/exams/report?id=${r.id}` : `/history/view?id=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`}>
+                          {exam && r.status === "completed" ? "Report" : "Review"}
                         </Link>
                         {answered && t && (
                           <Link href={`/practice/${t}?retake=${r.id}`} className={`${buttonClass.ghost} px-2.5 py-1.5 text-xs`} title="Same exercises, saved as a new attempt">

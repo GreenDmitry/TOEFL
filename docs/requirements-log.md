@@ -17,6 +17,16 @@ Decisions made with the owner during the build. Newest first.
 - Exam mode: no feedback, audio once, no dictionary; Writing and Interview rated in the
   background; progress saved after every answer (Save & exit / Continue); report with section
   bands, the route taken, results by task; Retake; library with rename/archive.
+- Diagnostic: a short all-sections exam (adaptive, ~42 min: R/L clocks ×0.4, W ×0.45, S full)
+  that seeds the skill estimates; offered on the Dashboard while sections have no prediction.
+- Fresh copy: same setup as an existing exam, new tasks (the missing-tasks rule applies).
+- Report compares every attempt at the same exam (section bands, overall, change vs previous).
+- History lists exam attempts with Report / Continue.
+- Dashboard: predicted band per section (practice estimate from task types with ≥ 3 responses;
+  latest exam within 30 days; both → 60 % exam + 40 % practice), overall when all 4 exist.
+- Today's plan within the daily minutes: due words → an exam when due (every 7 days; 4 when
+  ≤ 30 days left; 2 when ≤ 10) → weak-spot drill → practice on the weakest task type of the
+  section furthest below target; items tick off as they are done today.
 
 ## 2026-12-14 — AI assistants (ChatGPT / Claude) via MCP
 
