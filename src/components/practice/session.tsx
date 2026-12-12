@@ -27,6 +27,10 @@ import { SplitLayout } from "../app-shell";
 import { useJobs } from "../jobs/jobs-provider";
 import { CtwPlayer } from "./ctw-player";
 import { TaskGuide } from "./task-guide";
+import { backfillSkills, loadSkills, recordOutcome, type Skills } from "@/lib/adaptive/skill-client";
+import { autoTarget, CALIBRATED_AFTER, viewOf } from "@/lib/adaptive/skill";
+import type { AbilityState } from "@/lib/adaptive/elo";
+import { LEVEL_BASE } from "@/lib/bank/types";
 import { McqPlayer } from "./mcq-player";
 import { BasPlayer } from "./bas-player";
 import { WritingPlayer } from "./writing-player";
@@ -110,6 +114,11 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const fspec = focusSpec(focus);
 
   const [level, setLevel] = useState<CefrLevel>("C1");
+  // Auto level (Elo): chosen per item from the skill estimate
+  const [auto, setAuto] = useState(false);
+  const [skills, setSkills] = useState<Skills>(new Map());
+  const skillsRef = useRef<Skills>(new Map());
+  const levelTouched = useRef(false); // a level the user picked always wins over the Auto preselect
   const [count, setCount] = useState(Number(params.get("n")) || DEFAULT_COUNT[taskType] || 3);
   const [phase, setPhase] = useState<Phase>("setup");
   const [message, setMessage] = useState<string | null>(null);
@@ -131,10 +140,21 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
   const batch = jobs.batch(batchId);
 
   // Mirror of the session state for persistence from async handlers.
-  const S = useRef({ level, count, index, results, allowSeen, queue, batchId, focus, attemptId });
+  const S = useRef({ level, count, index, results, allowSeen, queue, batchId, focus, attemptId, auto });
   useEffect(() => {
-    S.current = { level, count, index, results, allowSeen, queue, batchId, focus, attemptId };
+    S.current = { level, count, index, results, allowSeen, queue, batchId, focus, attemptId, auto };
   });
+  // skill estimates (built from History the first time); Auto is preselected once calibrated
+  useEffect(() => {
+    backfillSkills()
+      .then((sk) => {
+        skillsRef.current = sk;
+        setSkills(sk);
+        const mine = sk.get(taskType);
+        if (mine && mine.n >= CALIBRATED_AFTER && !levelTouched.current && !resumeId && !retakeId && !startItemId) setAuto(true);
+      })
+      .catch(() => {});
+  }, [taskType, resumeId, retakeId, startItemId]);
 
   const persist = useCallback(async (currentItemId: string | null, over: Partial<typeof S.current> = {}) => {
     const s = { ...S.current, ...over };
@@ -184,7 +204,18 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         }
         // Writing: resume a prompt with an unfinished draft on this device first.
         const prefer = spec.section === "writing" && taskType !== "build_a_sentence" ? await draftItemIds() : [];
-        const r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, focusSpec(S.current.focus) ? S.current.focus : null, reuse);
+        const focusArg = focusSpec(S.current.focus) ? S.current.focus : null;
+        let r: Awaited<ReturnType<typeof fetchNextItem>>;
+        if (S.current.auto && !focusArg) {
+          const t = autoTarget(skillsRef.current.get(taskType));
+          const order = [...CEFR_LEVELS].sort((a, b) => Math.abs(LEVEL_BASE[a] - t.difficulty) - Math.abs(LEVEL_BASE[b] - t.difficulty));
+          r = await fetchNextItem(taskType, order[0], usedIds.current, prefer, null, reuse, t.difficulty);
+          for (const l of order.slice(1)) {
+            if (r.item) break;
+            const alt = await fetchNextItem(taskType, l, usedIds.current, prefer, null, reuse, t.difficulty);
+            if (alt.item) r = alt;
+          }
+        } else r = await fetchNextItem(taskType, lvl, usedIds.current, prefer, focusArg, reuse);
         setUnseenLeft(r.unseenLeft);
         setUsedAvailable(r.usedAvailable);
         if (r.item) return play(r.item);
@@ -221,6 +252,7 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         task_type: taskType,
         level: lvl,
         ...(fspec ? { focus } : {}),
+        ...(S.current.auto && !fspec ? { auto: true } : {}),
         ...(opts.meta ?? {}),
       });
       S.current = { ...S.current, attemptId: id, level: lvl, count: opts.n ?? count, index: 0, results: [], queue: opts.q ?? null };
@@ -352,6 +384,14 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         feedback: r.feedback,
         errors: r.score.errors,
       });
+      // skill estimate + item difficulty (Elo), in the background
+      void recordOutcome(item, r.scores ?? { correct: r.score.correct, total: r.score.total })
+        .then(loadSkills)
+        .then((sk) => {
+          skillsRef.current = sk;
+          setSkills(sk);
+        })
+        .catch(() => {});
       // running result on the attempt (History) + resume point = the NEXT item
       await updateAttemptMeta(attemptId, summaryMeta(next));
       await persist(null, { results: next, index: index + 1 });
@@ -415,18 +455,36 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           <div className="mb-4">
             <p className="mb-1.5 text-sm">Level</p>
             <div role="radiogroup" className="inline-flex rounded-xl border border-border bg-surface-2 p-0.5">
+              {!fspec && (
+                <button
+                  role="radio"
+                  aria-checked={auto}
+                  onClick={() => {
+                    levelTouched.current = true;
+                    setAuto(true);
+                  }}
+                  className={`rounded-lg px-4 py-1.5 text-sm ${auto ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}
+                >
+                  Auto
+                </button>
+              )}
               {CEFR_LEVELS.map((l) => (
                 <button
                   key={l}
                   role="radio"
-                  aria-checked={level === l}
-                  onClick={() => setLevel(l)}
-                  className={`rounded-lg px-4 py-1.5 text-sm ${level === l ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}
+                  aria-checked={!auto && level === l}
+                  onClick={() => {
+                    levelTouched.current = true;
+                    setAuto(false);
+                    setLevel(l);
+                  }}
+                  className={`rounded-lg px-4 py-1.5 text-sm ${!auto && level === l ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}
                 >
                   {l}
                 </button>
               ))}
             </div>
+            <SkillLine skill={skills.get(taskType)} auto={auto && !fspec} />
           </div>
           <label className="mb-5 block text-sm">
             Items in this session
@@ -711,5 +769,20 @@ function EndSessionDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Your level" line under the level picker. */
+function SkillLine({ skill, auto }: { skill: AbilityState | undefined; auto: boolean }) {
+  if (!skill || skill.n === 0)
+    return <p className="mt-1.5 text-xs text-muted">{auto ? "Auto starts near B2/C1 and adapts after every answer." : "Your level estimate appears after a few answers."}</p>;
+  const v = viewOf(skill);
+  const t = autoTarget(skill);
+  return (
+    <p className="mt-1.5 text-xs text-muted">
+      Your level here ≈ <b className="text-fg">{v.level}</b>
+      {v.calibrating ? ` (still calibrating · ${skill.n} answers)` : ` · ${skill.n} answers`}
+      {auto ? ` · Auto serves ${t.level} items you should get right about 70 % of the time` : ""}
+    </p>
   );
 }

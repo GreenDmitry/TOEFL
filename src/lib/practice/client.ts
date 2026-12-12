@@ -29,18 +29,20 @@ export async function fetchNextItem(
   focus?: string | null,
   /** the user agreed to practise already-used items (random) when no untouched ones are left */
   allowSeen = false,
+  /** Auto level: prefer items whose difficulty is nearest this target (Elo) */
+  targetDifficulty?: number,
 ): Promise<NextItemResult> {
   const sb = supabaseBrowser();
   const spec = focusSpec(focus);
   const { data: rows, error } = await sb
     .from("items")
-    .select(spec ? "id, task_type, content, explanation" : "id")
+    .select(spec ? "id, task_type, content, explanation, difficulty" : "id, difficulty")
     .eq("task_type", taskType)
     .eq("cefr_level", level)
     .eq("status", "validated")
     .limit(1000);
   if (error) throw error;
-  type Row = { id: string; task_type: string; content: unknown; explanation: unknown };
+  type Row = { id: string; task_type: string; content: unknown; explanation: unknown; difficulty: number };
   const relevance = new Map<string, number>();
   let list = (rows ?? []) as unknown as Row[];
   if (spec) {
@@ -83,9 +85,15 @@ export async function fetchNextItem(
         ? all
         : [];
   if (!resume && !pool.length) return { item: null, unseenLeft: 0, total: all.length, usedAvailable: all.length };
-  // Focus: random among the most relevant third; otherwise uniform random.
-  const ranked = spec ? [...pool].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0)) : pool;
-  const top = spec ? ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3))) : ranked;
+  // Focus: random among the most relevant third; Auto level: random among the 3 nearest the target
+  // difficulty; otherwise uniform random.
+  const diff = new Map(list.map((r) => [r.id, Number(r.difficulty) || 0]));
+  const ranked = spec
+    ? [...pool].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0))
+    : targetDifficulty !== undefined
+      ? [...pool].sort((a, b) => Math.abs(diff.get(a)! - targetDifficulty) - Math.abs(diff.get(b)! - targetDifficulty))
+      : pool;
+  const top = spec ? ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3))) : targetDifficulty !== undefined ? ranked.slice(0, 3) : ranked;
   const pick = resume ?? top[Math.floor(Math.random() * top.length)];
 
   const { data: item, error: e2 } = await sb
@@ -245,6 +253,8 @@ export interface SessionProgress {
   /** fixed item order (retake) */
   queue?: string[];
   batch?: string | null;
+  /** Auto level (Elo) */
+  auto?: boolean;
   saved_at: string;
 }
 

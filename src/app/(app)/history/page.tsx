@@ -97,7 +97,7 @@ export default function HistoryPage() {
               <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted">{g.day}</h2>
               <ul className="shadow-card divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
                 {g.rows.map((r) => {
-                  const m = r.meta as AttemptRow["meta"] & { focus?: string; retake_of?: string };
+                  const m = r.meta as AttemptRow["meta"] & { focus?: string; retake_of?: string; auto?: boolean };
                   const t = m.task_type;
                   const section = t ? TASK_SPECS[t].section : r.section;
                   const st = section ? SECTION_STYLE[section as keyof typeof SECTION_STYLE] : null;
@@ -117,7 +117,7 @@ export default function HistoryPage() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{t ? TASK_SPECS[t].label : (section && SECTION_SPECS[section as keyof typeof SECTION_SPECS]?.label) || r.mode}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                            {time(r.started_at)} · {m.level}
+                            {time(r.started_at)} · {m.auto ? "Auto" : m.level}
                             {focusSpec(m.focus) && <Pill>{focusSpec(m.focus)!.label}</Pill>}
                             {m.retake_of && <Pill tone="muted">retake</Pill>}
                             {r.status === "in_progress" && <Pill tone="muted">{canContinue ? "paused" : "unfinished"}</Pill>}
