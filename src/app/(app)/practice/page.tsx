@@ -30,22 +30,27 @@ export default function PracticePage() {
           const soon = PHASE_OF[section];
           return (
             <section key={section} className="shadow-card overflow-hidden rounded-2xl border border-border bg-surface">
-              <header className="flex items-center gap-3 border-b border-border px-5 py-4">
+              <header className="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-5 sm:py-4">
                 <span className={`grid size-10 place-items-center rounded-xl ${st.soft} ${st.text}`}>
                   <Icon name={st.icon} className="size-5" />
                 </span>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <h2 className="font-semibold tracking-tight">{spec.label}</h2>
-                  <p className="text-xs text-muted">
+                  <p className="truncate text-xs text-muted">
                     ~{spec.approxItems} items · {spec.timeLimitSec / 60} min{spec.adaptive ? " · adaptive" : ""}
                   </p>
                 </div>
                 {soon ? (
                   <Pill tone="muted">Phase {soon}</Pill>
                 ) : (
-                  <button className={`${buttonClass.secondary} px-3 py-2 text-xs`} onClick={() => setDialog(section)}>
+                  <button
+                    className={`${buttonClass.secondary} shrink-0 whitespace-nowrap px-3 py-2 text-xs`}
+                    onClick={() => setDialog(section)}
+                    aria-label="Generate new exercise"
+                  >
                     <Icon name="sparkles" className={`size-4 ${st.text}`} />
-                    Generate new exercise
+                    <span className="sm:hidden">New</span>
+                    <span className="hidden sm:inline">Generate new exercise</span>
                   </button>
                 )}
               </header>
@@ -54,7 +59,7 @@ export default function PracticePage() {
                   const ready = PHASE2_TASK_TYPES.includes(t);
                   const s = stock?.[t] ?? {};
                   const row = (
-                    <div className={`flex items-center gap-4 px-5 py-3.5 ${ready ? "transition-colors group-hover:bg-surface-2" : "opacity-55"}`}>
+                    <div className={`flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 ${ready ? "transition-colors group-hover:bg-surface-2" : "opacity-55"}`}>
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{TASK_SPECS[t].label}</p>
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted">{TASK_SPECS[t].summary}</p>

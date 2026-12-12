@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { NAV_ITEMS } from "./nav-items";
 import { OnlineBanner } from "./online-banner";
@@ -69,26 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-6 sm:px-6 lg:px-10 lg:pb-14 lg:pt-10">{children}</main>
       </div>
 
-      <nav aria-label="Main" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/90 backdrop-blur-md lg:hidden">
-        <ul className="grid grid-cols-5">
-          {NAV_ITEMS.filter((i) => i.mobile).map((item) => {
-            const active = isActive(path, item.href);
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex flex-col items-center gap-1 pb-2 pt-2.5 text-[11px] ${active ? "font-semibold text-accent" : "text-muted"}`}
-                >
-                  {active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
-                  <Icon name={item.icon} className="size-[22px]" />
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <MobileTabBar path={path} />
     </div>
   );
 }
@@ -105,5 +86,70 @@ export function SplitLayout({ children, side }: { children: ReactNode; side: Rea
       <div className="min-w-0">{children}</div>
       <aside className="order-first lg:sticky lg:top-10 lg:order-last lg:self-start">{side}</aside>
     </div>
+  );
+}
+
+/** iPhone tab bar: four main sections + "More" (a bottom sheet with the rest). */
+function MobileTabBar({ path }: { path: string }) {
+  const [more, setMore] = useState(false);
+  const tabs = NAV_ITEMS.filter((i) => i.mobile);
+  const rest = NAV_ITEMS.filter((i) => !i.mobile);
+  const moreActive = rest.some((i) => isActive(path, i.href));
+  // close the sheet after navigating
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- route changed
+  useEffect(() => setMore(false), [path]);
+  const tab = (active: boolean) =>
+    `relative flex w-full flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10.5px] transition-colors ${active ? "font-semibold text-accent" : "text-muted active:text-fg"}`;
+  return (
+    <>
+      {more && (
+        <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden" onClick={() => setMore(false)}>
+          <div
+            role="dialog"
+            aria-label="More"
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] rounded-2xl border border-border bg-surface p-2 shadow-2xl"
+          >
+            {rest.map((item) => {
+              const active = isActive(path, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] ${active ? "bg-accent-soft font-semibold text-accent" : "active:bg-surface-2"}`}
+                >
+                  <Icon name={item.icon} className="size-5" />
+                  <span className="flex-1">{item.label}</span>
+                  {item.phase && <PhaseBadge phase={item.phase} />}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <nav aria-label="Main" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/90 backdrop-blur-md lg:hidden">
+        <ul className="grid grid-cols-5">
+          {tabs.map((item) => {
+            const active = !more && isActive(path, item.href);
+            return (
+              <li key={item.href}>
+                <Link href={item.href} aria-current={active ? "page" : undefined} className={tab(active)}>
+                  {active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
+                  <Icon name={item.icon} className="size-6" />
+                  {item.short ?? item.label}
+                </Link>
+              </li>
+            );
+          })}
+          <li>
+            <button className={tab(more || moreActive)} aria-expanded={more} onClick={() => setMore((m) => !m)}>
+              {(more || moreActive) && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
+              <Icon name="more" className="size-6" />
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </>
   );
 }
