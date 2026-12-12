@@ -1,7 +1,7 @@
 "use client";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { NEW_CARD, toDateString } from "@/lib/adaptive/srs";
-import { loadClips } from "@/lib/audio/client";
+import { localDb } from "@/lib/local-db";
 import { normTerm, type WordEntry } from "./entry";
 
 export interface VocabRow {
@@ -116,31 +116,59 @@ export async function saveReview(id: string, patch: Partial<VocabRow>) {
 }
 
 let current: HTMLAudioElement | null = null;
+const ready = new Map<string, Promise<string | null>>();
+const audioKey = (term: string) => `word:${normTerm(term)}`;
 
 /**
- * Natural pronunciation: the word's recording (made once on the server, then
- * cached on the device). Falls back to the device voice if offline.
+ * The word's pronunciation as a playable URL: memory → device (IndexedDB) →
+ * one request to the server (which records it the first time). Shared promise,
+ * so a prefetch and a tap never download twice.
  */
-export async function speak(text: string) {
-  try {
-    const res = await fetch("/api/vocab/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term: text }) });
-    if (!res.ok) throw new Error(String(res.status));
-    const { path } = (await res.json()) as { path: string };
-    const [buf] = await loadClips([path]);
-    current?.pause();
-    current = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" })));
-    await current.play();
-  } catch {
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-US";
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
-    } catch {}
+function wordAudio(term: string): Promise<string | null> {
+  const key = audioKey(term);
+  let p = ready.get(key);
+  if (!p) {
+    p = (async () => {
+      const db = localDb();
+      const hit = await db.audio.get(key).catch(() => undefined);
+      if (hit) return URL.createObjectURL(hit.blob);
+      const res = await fetch(`/api/vocab/audio?term=${encodeURIComponent(normTerm(term))}`);
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      void db.audio.put({ path: key, blob, savedAt: Date.now() }).catch(() => {});
+      return URL.createObjectURL(blob);
+    })().catch(() => {
+      ready.delete(key); // allow a retry later
+      return null;
+    });
+    ready.set(key, p);
   }
+  return p;
+}
+
+/** Starts getting a word's pronunciation in the background (card opened, practice card shown). */
+export function prefetchAudio(term: string) {
+  if (term) void wordAudio(term);
+}
+
+/** Plays the word's natural pronunciation; falls back to the device voice when offline. */
+export async function speak(text: string) {
+  const url = await wordAudio(text);
+  if (url) {
+    current?.pause();
+    current = new Audio(url);
+    await current.play().catch(() => {});
+    return;
+  }
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch {}
 }
 
 /** Records the pronunciation in the background (so practice plays it instantly later). */
 export function prepareAudio(term: string) {
-  void fetch("/api/vocab/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term }) }).catch(() => {});
+  prefetchAudio(term);
 }

@@ -109,3 +109,18 @@ textarea {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
+
+/* Lookup text: the normal arrow cursor, a soft mark under the mouse (click opens the card). */
+[data-lookup] {
+  cursor: default;
+}
+[data-lookup] :is(input, textarea) {
+  cursor: text;
+}
+[data-lookup] :is(button, a, label, [role="radio"], [role="button"]) {
+  cursor: pointer;
+}
+::highlight(lookup-hover) {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}

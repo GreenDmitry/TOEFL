@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { CAMBRIDGE_URL, normTerm, sentenceAround, type WordEntry } from "@/lib/vocab/entry";
-import { addToVocab, findVocab, lookupWord, speak } from "@/lib/vocab/client";
+import { addToVocab, findVocab, lookupWord, prefetchAudio, speak } from "@/lib/vocab/client";
 import { buttonClass } from "../ui";
 
 /**
@@ -55,6 +55,9 @@ function wordAtPoint(x: number, y: number): { word: string; text: string; index:
   const range = document.createRange();
   range.setStart(node, s);
   range.setEnd(node, e);
+  // the caret API snaps to the nearest text: accept only a pointer that is really on the word
+  const onWord = Array.from(range.getClientRects()).some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2 && y <= r.bottom + 2);
+  if (!onWord) return null;
   // the sentence comes from the whole lookup container, not just this text node
   const container = (node.parentElement?.closest("[data-lookup]") as HTMLElement | null) ?? node.parentElement;
   const full = container?.innerText ?? text;
@@ -65,12 +68,12 @@ function wordAtPoint(x: number, y: number): { word: string; text: string; index:
 type HighlightRegistry = { set: (name: string, h: unknown) => void; delete: (name: string) => void };
 const registry = () => (globalThis as unknown as { CSS?: { highlights?: HighlightRegistry } }).CSS?.highlights;
 /** Marks the looked-up word (CSS Custom Highlight API; silently skipped where unsupported). */
-function highlight(range: Range | null) {
+function highlight(range: Range | null, name: "lookup-word" | "lookup-hover" = "lookup-word") {
   const reg = registry();
   const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
   if (!reg || !H) return;
-  if (range) reg.set("lookup-word", new H(range));
-  else reg.delete("lookup-word");
+  if (range) reg.set(name, new H(range));
+  else reg.delete(name);
 }
 
 export function LookupProvider({ children }: { children: ReactNode }) {
@@ -88,8 +91,30 @@ export function LookupProvider({ children }: { children: ReactNode }) {
       highlight(w.range);
       setHit({ word: w.word, context: sentenceAround(w.text, w.index), source: zone.dataset.lookup || null, x: e.clientX, y: e.clientY });
     };
+    // Hovering a word marks it (mouse and trackpad only; touch screens just tap).
+    let frame = 0;
+    let lastKey = "";
+    const onMove = (e: MouseEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const target = e.target as HTMLElement | null;
+        const ok = target?.closest("[data-lookup]") && !target.closest(BLOCKED);
+        const w = ok ? wordAtPoint(e.clientX, e.clientY) : null;
+        const key = w ? `${w.word}@${w.range.getBoundingClientRect().left}` : "";
+        if (key === lastKey) return;
+        lastKey = key;
+        highlight(w?.range ?? null, "lookup-hover");
+      });
+    };
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    if (fine) document.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("mousemove", onMove);
+      highlight(null, "lookup-hover");
+    };
   }, []);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- close the card when the page changes
@@ -135,6 +160,11 @@ function LookupCard({ hit, onClose }: { hit: Hit; onClose: () => void }) {
   }, [hit, onClose]);
 
   const v: Partial<WordEntry> = entry ?? partial;
+  const headword = v.headword;
+  // get the pronunciation ready while the user reads the card
+  useEffect(() => {
+    if (headword) prefetchAudio(headword);
+  }, [headword]);
   // near the word on desktop, bottom sheet on phones
   const wide = typeof window !== "undefined" && window.innerWidth >= 640;
   const style = wide

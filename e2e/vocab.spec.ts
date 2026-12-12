@@ -105,6 +105,45 @@ test("tap a word → meaning in context → Add to Vocabulary", async ({ page })
   await expect.poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, unknown> }).highlights.has("lookup-word"))).toBe(false);
 });
 
+test("hover marks the word under the mouse; a click on empty space opens nothing; arrow cursor", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is for mouse/trackpad");
+  let calls = 0;
+  await page.route("**/api/vocab/lookup", async (r) => {
+    calls++;
+    await r.fulfill({ json: { entry: ENTRY, cached: true } });
+  });
+  await loginOk(page);
+  await page.goto(`/practice/read_daily_life?item=${itemId}`);
+  await expect(page.getByText("Question 1 ·")).toBeVisible();
+  const zone = page.locator("[data-lookup] article").first();
+  expect(await zone.evaluate((el) => getComputedStyle(el).cursor)).toBe("default");
+  // hover a word → soft mark; move away → gone
+  const pt = await page.evaluate(() => {
+    const el = document.querySelector("[data-lookup] article")!;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const i = n.textContent!.indexOf("bookings");
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i + 2);
+      r.setEnd(n, i + 3);
+      const b = r.getBoundingClientRect();
+      // a point far to the right of the text, inside the article: empty space
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, emptyX: el.getBoundingClientRect().right - 4, emptyY: el.getBoundingClientRect().bottom - 6 };
+    }
+    return null;
+  });
+  const has = (name: string) => page.evaluate((n) => (CSS as unknown as { highlights: Map<string, unknown> }).highlights.has(n), name);
+  await page.mouse.move(pt!.x, pt!.y);
+  await expect.poll(() => has("lookup-hover")).toBe(true);
+  await page.mouse.move(pt!.emptyX, pt!.emptyY);
+  await expect.poll(() => has("lookup-hover")).toBe(false);
+  await page.mouse.click(pt!.emptyX, pt!.emptyY);
+  await page.waitForTimeout(400);
+  await expect(page.getByRole("dialog", { name: /Dictionary/ })).toHaveCount(0);
+  expect(calls).toBe(0);
+});
+
 test("streamed lookup: the translation appears before the rest of the entry", async ({ page }) => {
   await page.route("**/api/vocab/lookup", async (r) => {
     const lines = [
