@@ -180,6 +180,41 @@ test("generating 3 exercises: runs in the background, all 3 are served", async (
   await expect(page.getByText("Question 1 ·")).toBeVisible();
 });
 
+test("app sent to the background mid-generation: the job waits for the server instead of failing", async ({ page }) => {
+  const a = admin();
+  const owner = await ownerId();
+  const def = TASKS[T]!;
+  const built = def.build(def.genSchema.parse(JSON.parse(readFileSync(path.join(process.cwd(), "prompts", T, "exemplar.json"), "utf8"))), 99);
+  let calls = 0;
+  const made: string[] = [];
+  // the connection drops (iOS suspends the app) — but the server finishes and saves the item
+  await page.route("**/api/admin/generate-batch", async (r) => {
+    calls++;
+    await r.abort("connectionfailed");
+    await new Promise((res) => setTimeout(res, 2000));
+    const { data } = await a
+      .from("items")
+      .insert({ owner_id: owner, section: def.section, task_type: T, cefr_level: LEVEL, difficulty: 200, content: built.content, answer_key: built.answer_key, explanation: built.explanation, status: "validated", topic: TOPIC })
+      .select("id")
+      .single();
+    made.push(data!.id);
+  });
+  await loginOk(page);
+  await page.goto("/practice");
+  await page.getByRole("button", { name: "Generate new exercise" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").first().selectOption(T);
+  await dialog.getByRole("radio", { name: LEVEL }).click();
+  await dialog.getByLabel("How many exercises").selectOption("1");
+  await dialog.getByRole("button", { name: "Generate" }).click();
+  await dialog.getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByText("Your new exercise is ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Network error/)).toHaveCount(0);
+  expect(calls).toBe(1); // picked up from the bank, not generated (and paid for) twice
+  // keep the fixture set at 3 for the tests that follow
+  await a.from("items").delete().in("id", made);
+});
+
 test("dialog with 3 exercises opens the session sized 3 and serves each batch item", async ({ page }) => {
   await loginOk(page);
   let n = 0;

@@ -42,12 +42,73 @@ const KEY = "gen-jobs";
 const CONCURRENCY = 2;
 /** A rejected exercise is retried once automatically, so a batch of N yields N. */
 const MAX_RETRIES = 1;
+/** the generation route's maxDuration (300 s) plus a margin */
+const SERVER_LIMIT_MS = 330_000;
+const POLL_MS = 10_000;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<GenJob[]>([]);
   const running = useRef(new Set<string>());
+  /** item ids already matched to a job (so two jobs never take the same item) */
+  const claimed = useRef(new Set<string>());
   const [ready, setReady] = useState(false);
+
+
+  useEffect(() => {
+    // only after the saved jobs are restored, or an early write would wipe them
+    if (ready) localStorage.setItem(KEY, JSON.stringify(jobs.slice(-30)));
+  }, [jobs, ready]);
+
+  /**
+   * The request was cut off (app in the background, reload, network drop) but the
+   * server keeps generating: watch the bank for the item instead of failing the job.
+   * Items are matched by task type + level + creation time, each claimed once.
+   */
+  const recover = (j: GenJob) => {
+    if (running.current.has(j.id)) return; // already being watched
+    running.current.add(j.id);
+    const update = (patch: Partial<GenJob>) => setJobs((all) => all.map((x) => (x.id === j.id ? { ...x, ...patch } : x)));
+    update({ status: "running", message: "Connection lost — waiting for the server to finish" });
+    const finish = (patch: Partial<GenJob>) => {
+      running.current.delete(j.id);
+      update(patch);
+    };
+    const poll = async () => {
+      const { data } = await supabaseBrowser()
+        .from("items")
+        .select("id, status")
+        .eq("task_type", j.taskType)
+        .eq("cefr_level", j.level)
+        .gte("created_at", new Date(j.startedAt - 5_000).toISOString())
+        .order("created_at")
+        .limit(20)
+        .then(
+          (r) => r,
+          () => ({ data: null }),
+        );
+      const hit = (data ?? []).find((r) => !claimed.current.has(r.id) && (r.status === "validated" || r.status === "rejected"));
+      const pendingAudio = (data ?? []).some((r) => !claimed.current.has(r.id) && r.status === "draft");
+      if (hit) {
+        claimed.current.add(hit.id);
+        if (hit.status === "validated") return finish({ status: "done", itemId: hit.id, message: undefined, finishedAt: Date.now() });
+        return finish(
+          (j.tries ?? 0) < MAX_RETRIES
+            ? { status: "queued", tries: (j.tries ?? 0) + 1, message: "Retrying: the first draft failed the quality check" }
+            : { status: "failed", message: "The new exercise didn't pass the quality check.", finishedAt: Date.now() },
+        );
+      }
+      // the server gives up after SERVER_LIMIT_MS; audio items may still be recording
+      if (Date.now() - j.startedAt < SERVER_LIMIT_MS || pendingAudio) return void setTimeout(poll, POLL_MS);
+      // nothing arrived (e.g. a duplicate was discarded): run it again once
+      finish(
+        (j.tries ?? 0) < MAX_RETRIES
+          ? { status: "queued", tries: (j.tries ?? 0) + 1, message: undefined }
+          : { status: "failed", message: "The generation was interrupted. Try again.", finishedAt: Date.now() },
+      );
+    };
+    void poll();
+  };
 
   // restore + recover jobs interrupted by a full page reload
   useEffect(() => {
@@ -58,42 +119,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted jobs once
     setReady(true);
     if (!saved.length) return;
-    const interrupted = saved.filter((j) => j.status === "running" || j.status === "queued");
-    setJobs(saved.map((j) => (interrupted.includes(j) ? { ...j, status: "running" as const } : j)));
-    // The server finishes a generation even if the page reloaded: look for items created since the job started.
-    (async () => {
-      const claimed = new Set(saved.map((j) => j.itemId).filter(Boolean));
-      for (const j of interrupted) {
-        const { data } = await supabaseBrowser()
-          .from("items")
-          .select("id, status, created_at")
-          .eq("task_type", j.taskType)
-          .eq("cefr_level", j.level)
-          .gte("created_at", new Date(j.startedAt).toISOString())
-          .order("created_at")
-          .limit(10);
-        const hit = (data ?? []).find((r) => r.status === "validated" && !claimed.has(r.id));
-        if (hit) claimed.add(hit.id);
-        const age = Date.now() - j.startedAt;
-        setJobs((all) =>
-          all.map((x) =>
-            x.id !== j.id
-              ? x
-              : hit
-                ? { ...x, status: "done", itemId: hit.id, finishedAt: Date.now() }
-                : age > 6 * 60_000
-                  ? { ...x, status: "failed", message: "Interrupted by a page reload", finishedAt: Date.now() }
-                  : { ...x, status: "queued" }, // still fresh: run it again
-          ),
-        );
-      }
-    })();
+    // queued jobs were never sent: run them; running ones may have finished on the server
+    for (const j of saved) if (j.itemId) claimed.current.add(j.itemId);
+    setJobs(saved);
+    for (const j of saved) if (j.status === "running") recover(j);
   }, []);
-
-  useEffect(() => {
-    // only after the saved jobs are restored, or an early write would wipe them
-    if (ready) localStorage.setItem(KEY, JSON.stringify(jobs.slice(-30)));
-  }, [jobs, ready]);
 
   // scheduler: keep up to CONCURRENCY jobs running
   useEffect(() => {
@@ -102,8 +132,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     for (const j of next) {
       running.current.add(j.id);
       setJobs((all) => all.map((x) => (x.id === j.id ? { ...x, status: "running", startedAt: Date.now() } : x)));
+      const startedAt = Date.now();
       generateOnDemand({ taskType: j.taskType, level: j.level, topic: j.topic, focus: j.focus }).then((r) => {
         running.current.delete(j.id);
+        if (!r.ok && r.reason === "network") return recover({ ...j, startedAt });
+        if (r.ok) claimed.current.add(r.itemId);
         setJobs((all) =>
           all.map((x) =>
             x.id !== j.id
