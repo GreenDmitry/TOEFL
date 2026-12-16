@@ -50,7 +50,7 @@ function blindView(built: BuiltItem) {
     speakers: c.speakers.map((s, i) => ({ id: i, role: s.role, ...(s.name ? { name: s.name } : {}) })),
     audio: c.segments.map((s) => ({ speaker: s.speaker, says: s.text })),
     spoken_words: countWords(c.segments.map((s) => s.text).join(" ")),
-    questions: c.questions.map((q, i) => ({ number: i + 1, question: q.stem, options: q.options.map((o, j) => `${j}: ${o}`) })),
+    questions: c.questions.map((q, i) => ({ number: i + 1, question: q.stem, options: q.options.map((o, j) => ({ index: j, text: o })) })),
   };
 }
 
@@ -215,6 +215,7 @@ export const listenConversation: TaskDefinition<ConversationGen, McqBlind> = {
   },
   build: (g, seed) =>
     buildLong(g, seed, "conversation", g.speakers, g.turns.map((t) => ({ speaker: t.speaker, text: t.text }))),
+  trim: { min: 2, keepFirst: false },
   blindView,
   compareBlind: compare,
   audio: (b) => {
@@ -245,6 +246,7 @@ export const listenAnnouncement: TaskDefinition<AnnouncementGen, McqBlind> = {
   formatCheck: (g) => longChecks(g, g.paragraphs.join(" "), [65, 160], [2, 3], 2),
   build: (g, seed) =>
     buildLong(g, seed, "announcement", [{ role: g.speaker_role, name: "" }], g.paragraphs.map((p) => ({ speaker: 0, text: p }))),
+  trim: { min: 2, keepFirst: false },
   blindView,
   compareBlind: compare,
   audio: (b) => {
@@ -255,6 +257,9 @@ export const listenAnnouncement: TaskDefinition<AnnouncementGen, McqBlind> = {
     };
   },
 };
+
+/** "Professor: So today…" → "So today…": a label would be read aloud by text-to-speech. */
+export const stripLabel = (p: string) => p.replace(/^\s*(?:\(?(?:the\s+)?(?:professor|lecturer|instructor|dr\.?\s+[A-Z][a-z]+)\)?)\s*:\s*/i, "");
 
 // ------------------------------------------------------------ Academic Talk
 export const TalkGen = z.object({
@@ -278,7 +283,8 @@ export const listenAcademicTalk: TaskDefinition<TalkGen, McqBlind> = {
     return issues;
   },
   build: (g, seed) =>
-    buildLong(g, seed, "academic_talk", [{ role: "Professor", name: "" }], g.paragraphs.map((p) => ({ speaker: 0, text: p }))),
+    buildLong(g, seed, "academic_talk", [{ role: "Professor", name: "" }], g.paragraphs.map((p) => ({ speaker: 0, text: stripLabel(p) }))),
+  trim: { min: 3, keepFirst: true },
   blindView,
   compareBlind: compare,
   audio: (b) => {

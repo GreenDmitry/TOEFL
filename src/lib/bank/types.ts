@@ -48,6 +48,11 @@ export interface TaskDefinition<G = unknown, B = unknown> {
   compareBlind(built: BuiltItem, blind: B): BlindComparison;
   /** Listening/Speaking: what to record with TTS after validation. */
   audio?: (built: BuiltItem) => AudioPlan;
+  /**
+   * Multi-question items: weak questions may be dropped instead of rejecting the
+   * whole item (see lib/bank/trim.ts). `min` = fewest questions the format allows.
+   */
+  trim?: { min: number; keepFirst: boolean };
 }
 
 export interface AudioPlan {

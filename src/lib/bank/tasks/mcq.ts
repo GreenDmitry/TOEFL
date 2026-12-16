@@ -142,12 +142,13 @@ export function mcqTask<G extends McqGenBase>(genSchema: z.ZodType<G>, rules: Mc
         questions: c.questions.map((q, i) => ({
           number: i + 1,
           question: q.stem,
-          options: q.options.map((o, j) => `${j}: ${o}`),
+          options: q.options.map((o, j) => ({ index: j, text: o })),
         })),
       };
     },
 
     compareBlind: (built, blind) => compareMcqBlind((built.answer_key as McqKey).answers, blind),
+    trim: { min: rules.questions[0], keepFirst: !!rules.requiredTypes?.includes("main_idea") },
   };
 }
 
