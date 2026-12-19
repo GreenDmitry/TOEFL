@@ -304,6 +304,12 @@ export async function attemptItemIds(id: string): Promise<string[]> {
   return (data ?? []).map((r) => r.item_id as string).filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
 }
 
+/** The attempt a response points to no longer exists (deleted in History or discarded). */
+export const isMissingAttempt = (e: unknown) => {
+  const x = e as { code?: string; message?: string } | null;
+  return x?.code === "23503" || /responses_attempt_id_fkey/.test(x?.message ?? "");
+};
+
 export async function startAttemptWithMeta(section: Section, meta: Record<string, unknown>): Promise<string> {
   const { data, error } = await supabaseBrowser()
     .from("attempts")

@@ -297,3 +297,26 @@ test("task guide expands and stays open; End session → save as draft or discar
   await expect(page).toHaveURL(/\/practice$/);
   await expect.poll(async () => (await admin().from("attempts").select("id").eq("id", paused![0].id)).data?.length).toBe(0);
 });
+
+test("session deleted while it is open (e.g. in History): the answer is saved in a new session", async ({ page }) => {
+  await loginOk(page);
+  await start(page, 2);
+  const reuse = page.getByRole("button", { name: "Use a previous one (random)" });
+  await expect(page.getByText("Question 1 ·").or(reuse)).toBeVisible();
+  if (await reuse.isVisible()) await reuse.click();
+  await expect(page.getByText("Question 1 ·")).toBeVisible();
+  const a = admin();
+  const { data: open } = await a.from("attempts").select("id").eq("status", "in_progress").contains("meta", { task_type: T, level: LEVEL }).order("started_at", { ascending: false }).limit(1);
+  await a.from("attempts").delete().eq("id", open![0].id);
+
+  await answer(page);
+  await expect(page.getByText("This session had been deleted, so your answer was saved in a new session.")).toBeVisible();
+  await expect(page.getByText(/foreign key/)).toHaveCount(0);
+  const { data: fresh } = await a.from("attempts").select("id, meta").contains("meta", { task_type: T }).neq("id", open![0].id).order("started_at", { ascending: false }).limit(1);
+  expect(fresh?.length).toBe(1);
+  const { data: rs } = await a.from("responses").select("id").eq("attempt_id", fresh![0].id);
+  expect(rs?.length).toBe(1);
+  // tidy up for other tests
+  await a.from("responses").delete().eq("attempt_id", fresh![0].id);
+  await a.from("attempts").delete().eq("id", fresh![0].id);
+});

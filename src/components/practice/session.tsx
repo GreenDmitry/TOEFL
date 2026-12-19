@@ -7,6 +7,7 @@ import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/
 import {
   abandonAttempt,
   deleteAttempt,
+  isMissingAttempt,
   attemptItemIds,
   fetchItemById,
   fetchNextItem,
@@ -379,9 +380,9 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
     const next = [...results, { correct: r.score.correct, total: r.score.total, band }];
     setResults(next);
     S.current.results = next;
+    let sessionId = attemptId;
     try {
-      await saveResponse({
-        attemptId,
+      const response = {
         item,
         userAnswer: r.userAnswer,
         isCorrect: r.score.total ? r.score.correct === r.score.total : null,
@@ -389,7 +390,18 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         scores: r.scores ?? { correct: r.score.correct, total: r.score.total, marks: r.score.marks },
         feedback: r.feedback,
         errors: r.score.errors,
-      });
+      };
+      try {
+        await saveResponse({ attemptId: sessionId, ...response });
+      } catch (e) {
+        if (!isMissingAttempt(e)) throw e;
+        // the session was deleted meanwhile (History, or Discard on another screen): keep the answer in a new one
+        sessionId = await startAttemptWithMeta(spec.section, { ...summaryMeta(next), recovered: true });
+        S.current = { ...S.current, attemptId: sessionId };
+        setAttemptId(sessionId);
+        await saveResponse({ attemptId: sessionId, ...response });
+        setMessage("This session had been deleted, so your answer was saved in a new session.");
+      }
       // skill estimate + item difficulty (Elo), in the background
       void recordOutcome(item, r.scores ?? { correct: r.score.correct, total: r.score.total })
         .then(loadSkills)
@@ -399,10 +411,10 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
         })
         .catch(() => {});
       // running result on the attempt (History) + resume point = the NEXT item
-      await updateAttemptMeta(attemptId, summaryMeta(next));
+      await updateAttemptMeta(sessionId, summaryMeta(next));
       await persist(null, { results: next, index: index + 1 });
     } catch (e) {
-      setMessage(`Saving failed: ${(e as Error).message}`);
+      setMessage(`Your answer couldn't be saved (${(e as Error).message}). Check your connection and submit again.`);
     }
   };
 
@@ -655,6 +667,10 @@ export function PracticeSession({ taskType }: { taskType: TaskType }) {
           }}
           onDiscard={async () => {
             if (attemptId) await deleteAttempt(attemptId);
+            // Next keeps this page's state for back-navigation: never come back to the deleted session
+            S.current = { ...S.current, attemptId: null };
+            setAttemptId(null);
+            setPhase("setup");
             setEnding(false);
             router.push("/practice");
           }}
