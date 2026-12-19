@@ -138,7 +138,7 @@ export interface GenerateRequest {
 }
 export type GenerateOutcome =
   | { ok: true; itemId: string; costUsd: number }
-  | { ok: false; reason: "rejected" | "budget" | "not_configured" | "error"; message: string; costUsd?: number };
+  | { ok: false; reason: "rejected" | "budget" | "not_configured" | "error" | "network"; message: string; costUsd?: number };
 
 /** Generates ONE validated item on demand (bank budget; exempt from the bank target). */
 export async function generateOnDemand(r: GenerateRequest): Promise<GenerateOutcome> {
@@ -153,7 +153,8 @@ export async function generateOnDemand(r: GenerateRequest): Promise<GenerateOutc
     }),
   }).catch(() => null);
   const body = res ? await res.json().catch(() => ({})) : {};
-  if (!res) return { ok: false, reason: "error", message: "Network error — check your connection." };
+  // the connection dropped (app sent to the background, offline): the server usually still finishes
+  if (!res) return { ok: false, reason: "network", message: "Network error — check your connection." };
   if (res.status === 429 && body.error === "budget_exceeded")
     return { ok: false, reason: "budget", message: "This month's item-bank budget is used up — raise it in Settings → Limits & AI." };
   if (res.status === 503) return { ok: false, reason: "not_configured", message: "OpenAI is not configured on the server." };
@@ -302,6 +303,12 @@ export async function attemptItemIds(id: string): Promise<string[]> {
   const seen = new Set<string>();
   return (data ?? []).map((r) => r.item_id as string).filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
 }
+
+/** The attempt a response points to no longer exists (deleted in History or discarded). */
+export const isMissingAttempt = (e: unknown) => {
+  const x = e as { code?: string; message?: string } | null;
+  return x?.code === "23503" || /responses_attempt_id_fkey/.test(x?.message ?? "");
+};
 
 export async function startAttemptWithMeta(section: Section, meta: Record<string, unknown>): Promise<string> {
   const { data, error } = await supabaseBrowser()

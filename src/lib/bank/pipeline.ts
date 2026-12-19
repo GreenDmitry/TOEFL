@@ -1,4 +1,5 @@
 import "server-only";
+import { planTrim } from "./trim";
 import { createHash, randomInt } from "node:crypto";
 import { z } from "zod";
 import { CEFR_LEVELS, TASK_SPECS, type CefrLevel, type TaskType } from "@config/exam";
@@ -134,6 +135,9 @@ function validatorSchema(blind: z.ZodType) {
     cefr_estimate: z.enum(CEFR_ESTIMATES),
     difficulty_adjust: z.number().int().describe("-100 … +100"),
     issues: z.array(z.string()),
+    flagged_questions: z
+      .array(z.number().int())
+      .describe("Numbers (from 1) of every question that has a problem listed in issues. Empty when no question is at fault or the item has no questions."),
     verdict: z.enum(["accept", "reject"]),
   });
 }
@@ -320,6 +324,8 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       issues: runs.flatMap((x) => x.issues.map((i) => (multi ? `[${x.review.model}] ${i}` : i))),
       cmp: { ...last.cmp, answerKeyPatch: alternatives.length ? { alternatives: dedupeOrders(alternatives) } : last.cmp.answerKeyPatch },
       models: runs.map((x) => x.review.model),
+      /** every configured validator reviewed it (the chain stops at the first rejection) */
+      complete: runs.length === settings.validatorModels.length,
       est: runs[0].est,
       levelOk: runs.every((x) => x.levelOk),
     };
@@ -328,7 +334,30 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
   let r = await validate(built);
   let repaired = false;
   const firstIssues = r.issues;
-  if (!r.accepted) {
+  /** questions dropped instead of rejecting the item (numbers as the reviewer saw them) */
+  let trimmed: number[] | undefined;
+  const tryTrim = (res: typeof r) => {
+    const gq = (g as { questions?: unknown[] }).questions;
+    if (res.accepted || !def.trim || !res.levelOk || !res.complete || !Array.isArray(gq)) return false;
+    const drop = planTrim({
+      checks: res.v.checks,
+      flagged: res.v.flagged_questions ?? [],
+      blindIssues: res.cmp.issues,
+      count: gq.length,
+      min: def.trim.min,
+      keepFirst: def.trim.keepFirst,
+    });
+    if (!drop) return false;
+    const g2 = { ...(g as object), questions: gq.filter((_, i) => !drop.includes(i)) } as typeof g;
+    // the shorter item must still match the format (type variety may narrow)
+    if (def.formatCheck(g2).some((x: string) => !/should cover at least/.test(x))) return false;
+    g = g2;
+    built = def.build(g, randomInt(1_000_000));
+    trimmed = drop.map((i) => i + 1);
+    steps.push(`trimmed Q${trimmed.join(",Q")}`);
+    return true;
+  };
+  if (!r.accepted && !tryTrim(r)) {
     // Send the reviewer's findings back to the generator once.
     const fix = await callStructured({
       model: genModel,
@@ -354,11 +383,15 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
       if (d.duplicate) return result("duplicate", [d.duplicate]);
       r = await validate(built);
       repaired = true;
+      tryTrim(r);
     }
   }
 
   // ---- 5. decision
-  const { v, cmp, issues, est, levelOk, accepted, review } = r;
+  const { v, cmp: cmp0, issues, est, levelOk, review } = r;
+  const accepted = r.accepted || !!trimmed;
+  // a trimmed item was rebuilt: the old blind comparison no longer applies to its key
+  const cmp = trimmed ? { ...cmp0, answerKeyPatch: undefined, explanationPatch: undefined } : cmp0;
   const { contentHash, embedding, nearest } = d;
   // Keep the TARGET level: the reviewer's CEFR estimates proved systematically low
   // (C2-targeted items rated B2), so they only nudge the internal difficulty.
@@ -392,6 +425,7 @@ export async function generateItem(o: GenerateOptions): Promise<GenerateResult> 
         blind_match: cmp.match,
         issues,
         repaired,
+        trimmed: trimmed ?? null,
         focus: o.focus ?? null,
         first_review_issues: repaired ? firstIssues : undefined,
         nearest_similarity: nearest?.similarity ?? null,

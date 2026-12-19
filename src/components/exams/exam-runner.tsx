@@ -5,7 +5,7 @@ import { SECTION_SPECS, type Section, type TaskType } from "@config/exam";
 import { getExam, loadExamAttempt, loadExamItems, saveExamProgress, type ExamProgress, type ExamRow } from "@/lib/exam/client";
 import { isRouted, moduleItems, modulesOf, routeAfterModule1, sectionsOf } from "@/lib/exam/flow";
 import { questionsOf } from "@/lib/exam/session";
-import { saveResponse, type BankItem } from "@/lib/practice/client";
+import { isMissingAttempt, saveResponse, type BankItem } from "@/lib/practice/client";
 import { recordOutcome } from "@/lib/adaptive/skill-client";
 import { PLAYERS } from "../practice/session";
 import type { PlayerResult } from "../practice/types";
@@ -121,7 +121,11 @@ export function ExamRunner() {
       });
       if (!(scores as { pending?: boolean }).pending) void recordOutcome(item, scores).catch(() => {});
     } catch (e) {
-      setError(`Saving failed: ${(e as Error).message}`);
+      setError(
+        isMissingAttempt(e)
+          ? "This exam attempt was deleted (for example in History), so answers can't be saved. Start the exam again from Exams."
+          : `Your answer couldn't be saved (${(e as Error).message}). Check your connection and submit again.`,
+      );
       return;
     }
     const answer = {
